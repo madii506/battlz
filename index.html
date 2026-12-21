@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BATTLZ</title>
+<meta name="description" content="Every coin builds a fighting robot. A launchpad on Solana where each coin's creator fees build its bot, part by part, and every Friday the last one standing wins.">
+<meta name="theme-color" content="#F1EDE3">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:title" content="BATTLZ">
+<meta property="og:description" content="Every coin builds a fighting robot. Launch on Raydium LaunchLab, build the real bot with the creator fees, fight every Friday.">
+<meta property="og:image" content="/og.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="/assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/battlz.css?v=10">
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+
+<nav class="nav" id="nav">
+  <a class="brand" href="#top" aria-label="BATTLZ home"><img src="/favicon.svg" alt=""><span>BATTLZ</span></a>
+  <div class="links" id="links">
+    <a href="#arena">Arena</a><a href="#forecast">Forecast</a><a href="#bots">Bots</a><a href="#launch">Launch</a><a href="#garage">Creators</a><a href="#rules">Rules</a><a href="#faq">FAQ</a>
+  </div>
+  <div class="nr">
+    <a class="bell" href="#arena" title="Next fight"><span class="dot"></span><span id="navCd">FRI 20:00 UTC</span></a>
+    <button class="btn sm ink" id="connectBtn" data-connect>Connect</button>
+    <button class="burger" id="burger" aria-label="Menu"><i></i><i></i></button>
+  </div>
+</nav>
+
+<main>
+<!-- ================================================================ hero -->
+<section class="hero" id="top">
+  <div class="hero-copy">
+    <p class="kick rv"><span class="tick"></span>A launchpad on Solana · Raydium LaunchLab</p>
+    <h1 class="h1" id="h1"><span>Every</span> <span>coin</span> <span>builds</span> <span>a</span> <span>fighting</span> <span class="r">robot.</span></h1>
+    <p class="lede rv">Launch a coin and pick its bot. The creator fees pay for the real one, part by part, with every receipt on-chain. Every Friday at 20:00 UTC all the bots drop into the arena. Last one standing wins.</p>
+    <div class="cta rv"><a class="btn red lg" href="#launch">Launch a bot</a><a class="btn ghost lg" href="#arena">Watch the arena</a></div>
+    <div class="bellbox rv" id="bellbox">
+      <div class="bb-l"><span class="lbl">Next fight</span><strong id="heroDate">Friday 20:00 UTC</strong></div>
+      <div class="cd" id="heroCd"><div><b>00</b><i>days</i></div><div><b>00</b><i>hrs</i></div><div><b>00</b><i>min</i></div><div><b>00</b><i>sec</i></div></div>
+    </div>
+  </div>
+  <div class="hero-arena rv">
+    <div class="vp">
+      <canvas id="heroCv" aria-label="A practice fight running live"></canvas>
+      <div class="vp-hud"><span id="heroTag">PRACTICE</span><span id="heroT">0:00</span><span id="heroLeft">0 standing</span></div>
+      <div class="vp-win" id="heroWin"></div>
+    </div>
+  </div>
+  <a class="scroll-cue" href="#how" aria-label="Scroll"><span></span></a>
+</section>
+
+<div class="chain" id="chain">
+  <div class="ch-in">
+    <div class="ch-live"><i></i><span>Solana, live</span></div>
+    <div><span class="lbl">Slot</span><b id="chSlot">—</b></div>
+    <div><span class="lbl">Transactions / s</span><b id="chTps">—</b></div>
+    <div><span class="lbl">Epoch</span><b id="chEpoch">—</b><i class="ep"><s id="chEpBar"></s></i></div>
+    <div class="wide"><span class="lbl">Latest block hash · if the bell rang now, this would be the seed</span><b id="chHash">—</b></div>
+  </div>
+</div>
+
+<!-- ================================================================ 01 how it works -->
+<section class="zone how" id="how">
+  <div class="zhead">
+    <p class="eyebrow rv"><b>01</b> — How it works<i></i></p>
+    <h2 class="h2 rv">One coin. One robot. <em>Four steps</em> from launch to the arena.</h2>
+    <p class="sub rv">Everything runs on Solana and stays public: the launch, the fees, every receipt and the seed of every fight.</p>
+  </div>
+  <div class="how-grid">
+    <div class="how-steps" id="howSteps">
+      <article class="step" data-step="0"><span class="sn">01</span><div><h3>Launch a coin, pick its bot</h3><p>Choose a drive and a weapon, a name and a ticker. The coin launches on Raydium LaunchLab under the BATTLZ pad. The bot's build is written into the coin's metadata link at launch and never changes.</p><ul class="facts"><li>1,000,000,000 supply</li><li>793.1M sold on the curve</li><li>Graduates at 85 SOL</li></ul></div></article>
+      <article class="step" data-step="1"><span class="sn">02</span><div><h3>Every trade pays the creator</h3><p>On the bonding curve, a share of every trade lands in the creator's fee vault in SOL. The creator claims it whenever they want, straight to their wallet. After graduation the coin moves to a Raydium CPMM pool that keeps paying its creator.</p><ul class="facts"><li id="howCreatorFee">Creator fee on the curve: 0.5%</li><li>Claim anytime, in SOL</li><li>Keeps paying after graduation</li></ul></div></article>
+      <article class="step" data-step="2"><span class="sn">03</span><div><h3>Build the real robot, post every receipt</h3><p>The creator buys the parts: wheels, battery, armor, weapon, brain, self-righter. Each purchase is posted on-chain with the store link, the price and the receipt. Only the coin's creator wallet can post for its bot, and each part upgrades the bot in the arena.</p><ul class="facts"><li>6 part slots</li><li>Signed by the creator wallet</li><li>Public and permanent</li></ul></div></article>
+      <article class="step" data-step="3"><span class="sn">04</span><div><h3>Friday 20:00 UTC: everyone fights</h3><p>The first Solana block at or after the bell seeds the fight. Weight classes come from the SOL in each coin's curve at that block. Up to 16 bots per heat, the last two of every heat go to the final. The pot buys the winner.</p><ul class="facts"><li>Seed: a block hash</li><li>Replayable by anyone</li><li>Last one standing wins</li></ul></div></article>
+    </div>
+    <div class="how-draw">
+      <div class="sticky">
+        <div class="draw-frame">
+          <svg id="assembly" viewBox="0 0 1000 860" aria-label="A robot assembling, part by part"></svg>
+          <div class="dims"><span id="asmLabel">Exploded view</span><span id="asmPct">0%</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 02 fight night -->
+<section class="zone dark arena-sec" id="arena">
+  <div class="zhead">
+    <p class="eyebrow rv"><b>02</b> — Fight night<i></i></p>
+    <h2 class="h2 rv">Friday, 20:00 UTC. <em>Every bot.</em> One box.</h2>
+    <div class="nextcard rv" id="nextCard">
+      <div class="nc-row"><span class="lbl">Next fight</span><b id="ncDate">—</b></div>
+      <div class="nc-cd" id="ncCd">—</div>
+      <div class="nc-row"><span class="lbl">On the card</span><b id="ncCount">—</b></div>
+      <div class="nc-row"><span class="lbl">Format</span><b id="ncFormat">One royale</b></div>
+    </div>
+  </div>
+  <div class="tabs rv" role="tablist"><button class="tab on" data-tab="last">Official fight</button><button class="tab" data-tab="practice">Practice</button><button class="tab" data-tab="verify">Verify a seed</button></div>
+  <div class="tabpane rv" id="paneLast"></div>
+  <div class="tabpane hide" id="panePractice">
+    <form class="practice" id="practiceForm"><label><span class="lbl">Seed</span><input id="pSeed" type="text" autocomplete="off" spellcheck="false" placeholder="any text or a block hash"></label><label><span class="lbl">Roster</span><select id="pRoster"><option value="card">This week's card</option><option value="house">House bots</option></select></label><button class="btn red" type="submit">Run practice</button><button class="btn ghost" type="button" id="pRandom">Random seed</button></form>
+  </div>
+  <div class="tabpane hide" id="paneVerify">
+    <div class="verify"><div><p>Paste the block hash from a fight card. The engine runs here, in your browser, from the published roster. If the replay hash matches the one the server published, it is the same fight.</p>
+      <form id="verifyForm" class="practice"><label><span class="lbl">Seed / block hash</span><input id="vSeed" type="text" autocomplete="off" spellcheck="false" placeholder="the hash of the fight block"></label><button class="btn red" type="submit">Run it here</button></form></div>
+      <div class="rngbox"><span class="lbl">First draws of this seed</span><div class="rng" id="rngOut">—</div><span class="lbl">Replay hash</span><div class="rng" id="vHash">—</div></div></div>
+  </div>
+  <div class="arena-wrap rv">
+    <div class="stage">
+      <div class="vp big">
+        <canvas id="arenaCv"></canvas>
+        <div class="vp-hud"><span id="aTag">OFFICIAL</span><span id="aT">0:00</span><span id="aLeft">0 standing</span></div>
+        <div class="vp-win" id="aWin"></div>
+        <div class="vp-empty" id="aEmpty"></div>
+      </div>
+      <div class="ctrl">
+        <button class="ib" id="aPlay" aria-label="Play">▶</button>
+        <button class="ib" id="aRestart" aria-label="Restart">↺</button>
+        <input type="range" id="aScrub" min="0" max="10800" value="0" aria-label="Scrub">
+        <div class="seg" id="aSpeed"><button data-s="1" class="on">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
+        <label class="chk"><input type="checkbox" id="aFollow"> Follow</label><button class="ib wide" id="aNextKo" title="Jump to the next knockout">Next KO</button><button class="ib wide" id="aShare" title="Make a share card">Share</button>
+      </div>
+      <div class="heatbar" id="heatBar"></div>
+      <div class="tline"><div class="tl-h"><span class="lbl">HP over the fight · click to jump</span><span class="lbl" id="tlNow"></span></div><canvas id="aTimeline" aria-label="Every bot's HP over time"></canvas></div>
+    </div>
+    <aside class="side">
+      <div class="panel" id="aInfo"></div>
+      <div class="panel"><div class="ph"><span>Standing</span><span id="aCount"></span></div><ol class="standings" id="aStand"></ol></div>
+      <div class="panel"><div class="ph"><span>Fight log</span></div><ol class="feed" id="aFeed"></ol></div>
+    </aside>
+  </div>
+
+  <div class="blk" id="forecast">
+    <div class="zhead">
+      <p class="kick2 rv">The forecast · Monte Carlo on this week's card</p>
+      <h3 class="h3 rv">Thousands of practice fights. <em>Who wins Friday?</em></h3>
+      <p class="sub rv">Friday's seed is unknown until the block is made, so nobody knows the winner. Anyone can run the card thousands of times with other seeds. This runs in a worker on your device, with the same engine.</p>
+    </div>
+    <div class="fc-grid">
+      <div class="fc-table rv"><div class="fc-row h"><span>#</span><span>Bot</span><span>Class · weapon</span><span>Win chance</span><span>Avg place</span><span>KOs / fight</span></div><div id="fcRows"><div class="fc-empty">Press run. Results stream in as the fights finish.</div></div></div>
+      <aside class="fc-side">
+        <div class="panel rv"><div class="ph"><span>Run the card</span><span id="fcMeta"></span></div>
+          <div class="fc-run"><svg viewBox="0 0 120 120" class="ring" aria-hidden="true"><circle cx="60" cy="60" r="52" class="rb"/><circle cx="60" cy="60" r="52" class="rf" id="fcRing"/><text x="60" y="58" id="fcPct">0%</text><text x="60" y="78" class="s" id="fcRate">fights</text></svg>
+            <div class="fc-ctl"><div class="seg" id="fcN"><button data-n="300">300</button><button data-n="1000" class="on">1,000</button><button data-n="3000">3,000</button></div><button class="btn red" id="fcGo">Run the forecast</button></div></div>
+          <div class="fc-outs" id="fcOuts"></div></div>
+        <div class="panel rv"><div class="ph"><span>What if</span><span>pump one bot</span></div>
+          <label class="fl"><span class="lbl">Bot</span><select id="wiBot"></select></label>
+          <label class="fl"><span class="lbl">Extra SOL in its curve <b id="wiSol">+0 SOL</b></span><input type="range" id="wiRange" min="0" max="85" step="0.5" value="0"></label>
+          <p class="wi-read" id="wiRead">—</p><button class="btn ghost" id="wiGo">Rerun with this change</button></div>
+        <div class="panel rv"><div class="ph"><span>Head to head</span><span>400 duels</span></div>
+          <div class="row2"><select id="duA"></select><select id="duB"></select></div><button class="btn ink" id="duGo">Run the duels</button>
+          <div class="duel" id="duOut"><div class="dbar"><i id="duBarA"></i><i id="duBarB"></i></div><p id="duTxt">Pick two bots.</p></div></div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<div class="tape" aria-hidden="true"><div class="tape-in"><span>Fairyweight</span><span>Antweight</span><span>Beetleweight</span><span>Hobbyweight</span><span>Featherweight</span><span>Heavyweight</span><span>Fairyweight</span><span>Antweight</span><span>Beetleweight</span><span>Hobbyweight</span><span>Featherweight</span><span>Heavyweight</span></div></div>
+
+<!-- ================================================================ 03 the roster -->
+<section class="zone" id="bots">
+  <div class="zhead">
+    <p class="eyebrow rv"><b>03</b> — The roster<i></i><em id="botsRev">Live from the chain</em></p>
+    <h2 class="h2 rv">Every bot on the pad, <em>straight from Solana.</em></h2>
+    <div class="ministats rv" id="botStats"><div><b id="sBots">—</b><span>bots</span></div><div><b id="sSol">—</b><span>SOL in curves</span></div><div><b id="sParts">—</b><span>parts posted</span></div><div><b id="sGrad">—</b><span>graduated</span></div></div>
+  </div>
+  <div class="filters rv"><div class="chips" id="fClass"></div><div class="chips" id="fWeap"></div><select id="fSort" aria-label="Sort"><option value="new">Newest</option><option value="sol">Most SOL</option><option value="parts">Most parts</option><option value="name">Name</option></select></div>
+  <div class="grid" id="botGrid"></div>
+</section>
+
+<!-- ================================================================ 04 launch -->
+<section class="zone hot launch" id="launch">
+  <div class="zhead">
+    <p class="eyebrow rv"><b>04</b> — Launch a bot<i></i></p>
+    <h2 class="h2 rv">Pick a drive, pick a weapon. <em>Launch it on Raydium.</em></h2>
+    <p class="sub rv">One wallet popup, two transactions: the launch on LaunchLab, with your first buy if you add one, and the register entry. You are the creator, so the creator fees go to your wallet.</p>
+  </div>
+  <div class="launch-grid">
+    <form class="lform light rv" id="launchForm" autocomplete="off">
+      <div class="row2"><label><span class="lbl">Name</span><input id="lName" maxlength="32" placeholder="Name your bot" required></label><label><span class="lbl">Ticker</span><input id="lSym" maxlength="10" placeholder="TICKER" required></label></div>
+      <fieldset><legend class="lbl">Drive</legend><div class="pick" id="pickC"></div></fieldset>
+      <fieldset><legend class="lbl">Weapon</legend><div class="pick six" id="pickW"></div></fieldset>
+      <div class="row2"><label><span class="lbl">X handle <i>optional</i></span><input id="lX" maxlength="16" placeholder="@handle"></label><label><span class="lbl">First buy, SOL <i>optional</i></span><input id="lBuy" type="number" min="0" max="20" step="0.01" placeholder="0"></label></div>
+      <button class="btn red lg wide" id="lGo" type="submit">Launch on Raydium LaunchLab</button>
+      <p class="lmsg" id="lMsg" role="status"></p>
+    </form>
+    <div class="preview light rv">
+      <div class="pv-draw" id="pvDraw"></div>
+      <div class="pv-title"><b id="pvName">Your bot</b><span id="pvSym">$TICKER</span></div>
+      <div class="pv-spec" id="pvSpec"></div>
+      <p class="pv-note" id="pvNote"></p>
+      <div class="pv-test"><button class="btn ghost wide" id="pvTest" type="button">Test this build against this week’s card</button><div class="pv-out" id="pvTestOut"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 05 for creators -->
+<section class="zone garage" id="garage">
+  <div class="zhead">
+    <p class="eyebrow rv"><b>05</b> — For creators<i></i></p>
+    <h2 class="h2 rv">Claim the fees. Buy the parts. <em>Show the receipts.</em></h2>
+    <p class="sub rv">The wallet that launched a bot claims its fees in SOL and posts its parts. Every part is a Solana memo signed by that wallet, and no other wallet can post for it.</p>
+  </div>
+  <div class="gar rv" id="garage-body">
+    <div class="gar-out" id="garOut"><p>Connected, this panel shows your bots, the SOL waiting in their fee vault, and the forms to post parts and films.</p><button class="btn ink" data-connect>Connect wallet</button></div>
+    <div class="gar-in hide" id="garIn">
+      <div class="gar-top"><div class="claim"><span class="lbl">Unclaimed creator fees</span><b id="gUnc">—</b><button class="btn red" id="gClaim">Claim to wallet</button><small id="gVault"></small></div><div class="gar-who"><span class="lbl">Wallet</span><b id="gWho">—</b></div></div>
+      <div class="gar-bots" id="gBots"></div>
+      <div class="gar-forms" id="gForms">
+        <form class="pform" id="partForm"><h3>Post a part</h3>
+          <label><span class="lbl">Bot</span><select id="ptBot"></select></label>
+          <label><span class="lbl">Part slot</span><select id="ptSlot"></select></label>
+          <label><span class="lbl">What you bought</span><input id="ptItem" maxlength="60" placeholder="e.g. two 2207 brushless drive motors"></label>
+          <div class="row2"><label><span class="lbl">Store link</span><input id="ptUrl" placeholder="https://"></label><label><span class="lbl">Price, USD</span><input id="ptUsd" type="number" min="0" step="0.01" placeholder="0.00"></label></div>
+          <label><span class="lbl">Receipt or photo link <i>optional</i></span><input id="ptProof" placeholder="https://"></label>
+          <button class="btn ink" type="submit">Post the receipt on-chain</button><p class="lmsg" id="ptMsg"></p></form>
+        <form class="pform" id="filmForm"><h3>Post a film</h3><p class="note">A video of the real bot: the first drive, a weapon test, a fight. It shows on the bot's sheet.</p>
+          <label><span class="lbl">Bot</span><select id="fmBot"></select></label>
+          <label><span class="lbl">Video link</span><input id="fmUrl" placeholder="https://"></label>
+          <label><span class="lbl">Title</span><input id="fmTitle" maxlength="60" placeholder="First drive test"></label>
+          <button class="btn ghost" type="submit">Post the film</button><p class="lmsg" id="fmMsg"></p></form>
+      </div>
+      <div class="console hide" id="console"><h3>Console <small>admin wallet</small></h3><div class="con-grid">
+        <div><span class="lbl">Pad</span><p id="cPad">—</p><button class="btn ghost" id="cMakePad">Create the BATTLZ pad</button></div>
+        <div><span class="lbl">Pot</span><p id="cPot">—</p><button class="btn ghost" id="cClaimPot">Claim the pot</button></div>
+        <div><span class="lbl">Pay the winner</span><div class="row2"><select id="cWinner"></select><input id="cSol" type="number" min="0" step="0.01" placeholder="SOL"></div><input id="cFight" placeholder="Fight date YYYY-MM-DD"><button class="btn red" id="cBuy">Buy the winner</button><button class="btn ghost" id="cBurn">Burn what was bought</button></div>
+      </div><p class="lmsg" id="cMsg"></p></div>
+    </div>
+  </div>
+  <div class="ladder rv"><p class="kick2">The build ladder</p><ol>
+    <li><b>Sim league</b><span>Every bot fights in the sim from day one.</span></li>
+    <li><b>Parts arrive</b><span>Receipts go on-chain. Each slot upgrades the sim bot.</span></li>
+    <li><b>First drive</b><span>The creator posts a film of the real bot moving.</span></li>
+    <li><b>Real fights</b><span>Finished bots fight on camera. The film goes on-chain with the result.</span></li>
+    <li><b>Real events</b><span>Beetleweights can enter open events like NHRL's qualifiers.</span></li></ol></div>
+
+  <div class="blk register" id="register">
+    <div class="zhead">
+      <p class="kick2 rv">The register · every event is a Solana memo</p>
+      <h3 class="h3 rv">Every launch, every part, every payout. <em>On-chain, in order.</em></h3>
+      <p class="sub rv">Every memo sends 0 lamports to one tag address, so a single lookup lists them all. A part only counts when the coin's creator signed it.</p>
+    </div>
+    <div class="reg-grid">
+      <div class="reg-feed rv"><div class="ph"><span>Live feed</span><span id="regCount"></span></div><ol id="regFeed"><li class="re-empty">The feed fills as bots launch.</li></ol></div>
+      <aside class="reg-side">
+        <div class="ministats big rv"><div><b id="rgBots">—</b><span>bots</span></div><div><b id="rgParts">—</b><span>parts posted</span></div><div><b id="rgUsd">—</b><span>USD on parts</span></div><div><b id="rgCreators">—</b><span>creators</span></div></div>
+        <div class="panel rv"><div class="ph"><span>Parts bought, by slot</span><span>USD</span></div><div class="slotbars" id="rgSlots"></div></div>
+        <div class="panel rv"><div class="ph"><span>Most built</span><span>parts</span></div><ol class="top" id="rgTop"></ol></div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<div class="tape rev" aria-hidden="true"><div class="tape-in"><span>Wheels</span><span>Battery</span><span>Armor</span><span>Weapon</span><span>Brain</span><span>Srimech</span><span>Wheels</span><span>Battery</span><span>Armor</span><span>Weapon</span><span>Brain</span><span>Srimech</span></div></div>
+
+<!-- ================================================================ 06 classes and parts -->
+<section class="zone dark" id="classes">
+  <div class="zhead">
+    <p class="eyebrow rv"><b>06</b> — Classes and parts<i></i></p>
+    <h2 class="h2 rv">Buys make your bot <em>heavier.</em></h2>
+    <p class="sub rv">Real robot combat splits bots by weight. In BATTLZ the class comes from the SOL in your coin's curve when the bell rings. More buyers, a bigger bot. Graduated coins fight as heavyweights.</p>
+  </div>
+  <div class="classes rv">
+    <div class="scale"><svg viewBox="0 0 400 230" id="scaleSvg" aria-hidden="true"><path d="M40 200A160 160 0 0 1 360 200" fill="none" stroke="#141414" stroke-width="3"/><g id="ticks"></g><line id="needle" x1="200" y1="200" x2="200" y2="62" stroke="#FF4A26" stroke-width="5" stroke-linecap="round"/><circle cx="200" cy="200" r="12" fill="#141414"/></svg><div class="sc-read"><b id="scName">BEETLEWEIGHT</b><span id="scReal">3 lb · 1.36 kg</span></div></div>
+    <div class="ctable" id="classTable"></div>
+  </div>
+  <div class="blk" id="weapons">
+    <div class="zhead">
+      <p class="kick2 rv">The parts catalogue</p>
+      <h3 class="h3 rv">Six weapons. Four drives. <em>Six parts to buy.</em></h3>
+      <p class="sub rv">The drive and the weapon are picked at launch. The six part slots fill as the creator posts receipts, and every part upgrades the bot in the sim.</p>
+    </div>
+    <div class="cat" id="weapCards"></div>
+    <div class="cat four" id="driveCards"></div>
+    <div class="parts rv" id="partRows"></div>
+  </div>
+</section>
+
+<!-- ================================================================ 07 rules -->
+<section class="zone rules" id="rules">
+  <div class="zhead">
+    <p class="eyebrow rv"><b>07</b> — Rules of the box<i></i></p>
+    <h2 class="h2 rv">Three minutes. <em>Three ways out.</em></h2>
+    <p class="sub rv">Knocked out, into the pit or counted out. If more than one bot is still moving at 3:00, the judges decide.</p>
+  </div>
+  <div class="rules-grid">
+    <div class="rules-art rv"><canvas id="rulesCv" aria-label="The arena from above"></canvas><div class="tl" id="timeline"><div class="tl-bar"><i id="tlFill"></i></div><div class="tl-marks"><span style="left:0">0:00 bell</span><span style="left:25%">0:45 pit</span><span style="left:66.6%">2:00 live floor</span><span style="left:100%">3:00</span></div></div></div>
+    <div class="rules-list">
+      <div class="rule rv"><span class="rn">KO</span><div><h3>Knocked out</h3><p>A bot whose HP hits zero is out. Hits come from weapons, rams, wall slams, the saws and the live floor. Armor stops a share of every hit; hammers go through half of it.</p></div></div>
+      <div class="rule rv"><span class="rn">PIT</span><div><h3>Into the pit</h3><p>At 0:45 the doors in the middle of the box open. A bot that drives, gets pushed or lands in it is gone. Wedges live for this.</p></div></div>
+      <div class="rule rv"><span class="rn">10</span><div><h3>Counted out</h3><p>A bot left on its back that cannot drive upside down gets a 10 second count, like a real immobilized robot. Flippers flip back, drums and wedges run either way up, some bots wriggle back over on their own, and a self-righter part always gets up.</p></div></div>
+      <div class="rule rv"><span class="rn">2:00</span><div><h3>The floor goes live</h3><p>From 2:00 the edge of the box starts to burn, and the safe square closes to the middle by 2:48. Nobody hides in a corner.</p></div></div>
+      <div class="rule rv"><span class="rn">JDG</span><div><h3>Judges, if it goes the distance</h3><p>If more than one bot is standing at 3:00, the score decides: damage dealt, aggression, control and the HP left. Real judges score damage, aggression and control too.</p></div></div>
+      <div class="rule rv"><span class="rn">16</span><div><h3>Heats and the final</h3><p>Up to 16 bots fight in one royale. A bigger card splits into heats, seeded by SOL at the weigh-in; the last two standing in each heat go to the final. Up to 128 bots a night.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 08 real robot combat -->
+<section class="zone dark real" id="real">
+  <div class="zhead">
+    <p class="eyebrow rv"><b>08</b> — Real robot combat<i></i></p>
+    <h2 class="h2 rv">Robot combat is a real sport. <em>This is where the bots are going.</em></h2>
+    <p class="sub rv">NHRL, BattleBots and Robot Wars built the sport. A BATTLZ bot starts in the sim, and its creator can take the real one to an open event.</p>
+  </div>
+  <div class="real-grid">
+    <article class="card rv"><span class="lbl">NHRL · Norwalk, Connecticut</span><h3>The league for small bots</h3><p>The National Havoc Robot League was founded in 2018 by Austin McChord. Its first event, that December, had 18 competitors. It runs the 3 lb, 12 lb and 30 lb classes in arenas with double-layered polycarbonate walls and a negative pressure fire suppression system. In 2026 it launched its Pro Tour, billed as the first professional robot fighting league.</p><ul class="facts"><li>$2M+ prize pool in 2023</li><li>DAZN streaming deal, 15 May 2026</li><li>Pro Tour from 16 May 2026</li></ul><a class="src" href="https://en.wikipedia.org/wiki/National_Havoc_Robot_League" target="_blank" rel="noopener">Source: Wikipedia ↗</a></article>
+    <article class="card rv"><span class="lbl">BattleBots · United States</span><h3>The heavyweights on TV</h3><p>The first official BattleBots event was held at the Long Beach Pyramid in August 1999. The show aired on Comedy Central from 2000 to 2002, on ABC in 2015 and 2016, and on Discovery from 2018. Heavyweights weigh up to 250 lb (113 kg), up from 220 lb, and matches are three minutes long.</p><ul class="facts"><li>Heavyweight: 250 lb</li><li>Three-minute matches</li><li>Judges: damage 5, aggression 3, control 3</li></ul><a class="src" href="https://en.wikipedia.org/wiki/BattleBots" target="_blank" rel="noopener">Source: Wikipedia ↗</a></article>
+    <article class="card rv"><span class="lbl">Robot Wars · United Kingdom</span><h3>Where the arena hazards came from</h3><p>Robot Wars first aired on BBC Two on 20 February 1998, ran until 2004 and came back on BBC Two from 2016 to 2018: 177 episodes in all. Its arena was part of the fight, and its most famous hazard was the Pit of Oblivion. The BATTLZ pit comes from that idea.</p><ul class="facts"><li>First aired 20 February 1998</li><li>Revival 2016 to 2018</li><li>The Pit of Oblivion</li></ul><a class="src" href="https://en.wikipedia.org/wiki/Robot_Wars_(TV_series)" target="_blank" rel="noopener">Source: Wikipedia ↗</a></article>
+  </div>
+  <div class="htl rv"><p class="kick2">Thirty years of robots hitting robots</p><ol>
+    <li><b>1994</b><span>Marc Thorpe runs the first Robot Wars competition in San Francisco. Four are held to 1997.</span></li>
+    <li><b>1998</b><span>Robot Wars starts on BBC Two on 20 February, with the Pit of Oblivion in the arena.</span></li>
+    <li><b>1999</b><span>The first official BattleBots event, at the Long Beach Pyramid in August.</span></li>
+    <li><b>2000</b><span>BattleBots goes on Comedy Central for five seasons, to 2002.</span></li>
+    <li><b>2015</b><span>BattleBots returns on ABC for two seasons.</span></li>
+    <li><b>2016</b><span>Robot Wars returns on BBC Two, through 2018.</span></li>
+    <li><b>2018</b><span>BattleBots moves to Discovery. NHRL holds its first event in Norwalk, Connecticut.</span></li>
+    <li><b>2026</b><span>NHRL signs with DAZN on 15 May and starts its Pro Tour on 16 May.</span></li>
+    <li class="us"><b>2026</b><span>BATTLZ: every coin builds a fighting robot. First fight Friday 25 December, 20:00 UTC.</span></li></ol>
+    <a class="src" href="https://en.wikipedia.org/wiki/Robot_combat" target="_blank" rel="noopener">Source: Wikipedia, Robot combat ↗</a></div>
+  <div class="build rv">
+    <div><h3>What a first real bot looks like</h3><p>Most builders start with a beetleweight: 3 lb (1.36 kg), small enough to build on a desk and fight at open events. A typical build is a 3D-printed or machined frame, two brushless drive motors with speed controllers, a 3S or 4S LiPo pack, a radio receiver, a weapon motor driving a disc or a drum, and armor plates. Every one of those is a BATTLZ part slot.</p></div>
+    <div><h3>Safety first</h3><ul class="facts col"><li>Charge LiPo packs in a fire-safe bag, never unattended.</li><li>Lock the weapon with a pin whenever the bot is outside the arena.</li><li>A failsafe stops the bot when the radio signal drops.</li><li>Test spinners in a box, never on a table.</li><li>Read the event rules first. Many events follow the SPARC rules.</li></ul><a class="src" href="https://sparc.tools" target="_blank" rel="noopener">SPARC rules ↗</a></div>
+  </div>
+</section>
+
+<!-- ================================================================ 09 under the hood -->
+<section class="zone engine" id="engine">
+  <div class="zhead">
+    <p class="eyebrow rv"><b>09</b> — Under the hood<i></i></p>
+    <h2 class="h2 rv">Same seed, same roster, <em>same fight.</em> On every machine.</h2>
+    <p class="sub rv">The engine is one open file, assets/js/sim.js. It runs in your browser and on the server, and the two are checked against each other right here.</p>
+  </div>
+  <div class="eng-grid">
+    <div class="eng-list rv">
+      <div class="ek"><b>60 Hz</b><span>Fixed steps of 1/60 s. A full fight is at most 10,800 steps.</span></div>
+      <div class="ek"><b>sfc32</b><span>A seeded generator from the block hash. No Math.random anywhere.</span></div>
+      <div class="ek"><b>+ − × ÷ √</b><span>Only operations every JavaScript engine rounds the same way. Sine, cosine and arctangent are written out as series, so a Mac, a phone and the server agree to the last bit.</span></div>
+      <div class="ek"><b>FNV-1a</b><span>The end state is hashed: step count, winner, eliminations, every bot's position and HP. Same hash, same fight.</span></div>
+      <div class="ek"><b>1000 × 1000</b><span>The box: four kill saws in the walls, a pit in the middle, a floor that goes live.</span></div>
+    </div>
+    <div class="eng-code rv"><div class="code-h"><span>assets/js/sim.js</span><span>v1</span></div><pre><code>// the seed is the first block at or after the bell
+const r = rng(blockhash);           // cyrb128 → sfc32
+const night = tournament(blockhash, roster);
+
+// heats of 16 → last two of each → the final
+night.final.winner;   // the coin's mint
+night.final.hash;     // e.g. "a113bb47"</code></pre>
+      <div class="hashbox"><div><span class="lbl">sim.js in your browser · SHA-256</span><code id="hashLocal">computing…</code></div><div><span class="lbl">sim.js on the server · SHA-256</span><code id="hashServer">—</code></div><div class="match" id="hashMatch"></div>
+        <div><span class="lbl">If the bell rang now · the latest block hash as the seed</span><code id="seedPrev">waiting for the chain…</code></div>
+        <button class="btn ghost sm" id="selfTest">Run the determinism test</button><p class="self" id="selfOut"></p></div>
+      <div class="bench"><button class="btn red" id="benchBtn">Run 200 fights here</button><div class="bench-out" id="benchOut"><span>Uses this week's card, or the house bots. Runs on your device.</span></div></div></div>
+  </div>
+
+  <div class="blk fees" id="fees">
+    <div class="zhead">
+      <p class="kick2 rv"><span id="feesRev">Read from the chain</span></p>
+      <h3 class="h3 rv">Where every trade's fee goes, <em>to the decimal.</em></h3>
+      <p class="sub rv">Three cuts on every curve trade, the bonding curve LaunchLab runs, and every address involved, each one a link to Solscan.</p>
+    </div>
+    <div class="fee-grid">
+      <div class="flow rv"><svg viewBox="0 0 560 330" id="flowSvg" aria-label="A trade's fee split three ways">
+        <rect x="20" y="130" width="130" height="70" rx="8" fill="#FBF9F3" stroke="#141414" stroke-width="2"/><text x="85" y="160" text-anchor="middle" class="ft">A TRADE</text><text x="85" y="182" text-anchor="middle" class="fs" id="flowTotal">1.25% fee</text>
+        <path id="fp1" d="M150 150C258 150 258 60 366 60" fill="none" stroke="#141414" stroke-width="1.6" stroke-dasharray="6 6"/><path id="fp2" d="M150 165H366" fill="none" stroke="#141414" stroke-width="1.6" stroke-dasharray="6 6"/><path id="fp3" d="M150 180C258 180 258 270 366 270" fill="none" stroke="#141414" stroke-width="1.6" stroke-dasharray="6 6"/>
+        <rect x="366" y="30" width="186" height="60" rx="8" fill="#FF4A26"/><text x="459" y="56" text-anchor="middle" class="ft w">CREATOR</text><text x="459" y="76" text-anchor="middle" class="fs w" id="flowC">0.5% · builds the bot</text>
+        <rect x="366" y="135" width="186" height="60" rx="8" fill="#141414"/><text x="459" y="161" text-anchor="middle" class="ft w">FRIDAY POT</text><text x="459" y="181" text-anchor="middle" class="fs w" id="flowP">0.5% · buys the winner</text>
+        <rect x="366" y="240" width="186" height="60" rx="8" fill="#FBF9F3" stroke="#141414" stroke-width="2"/><text x="459" y="266" text-anchor="middle" class="ft">RAYDIUM</text><text x="459" y="286" text-anchor="middle" class="fs" id="flowR">0.25% protocol</text>
+        <g id="flowDots"></g></svg></div>
+      <div class="fee-table rv" id="feeTable"></div>
+    </div>
+    <div class="curve-box rv"><div class="cv-head"><div><h3>The bonding curve</h3><p class="note">Constant product on virtual reserves, the same math LaunchLab runs. Drag to move along it.</p></div><div class="cv-read" id="cvRead"></div></div>
+      <svg id="curveSvg" viewBox="0 0 900 380" aria-label="Price against SOL raised, with the weight classes"></svg>
+      <label class="cv-sl"><span class="lbl">SOL raised on the curve</span><input type="range" id="cvSlider" min="0" max="85" step="0.1" value="20"></label>
+      <div class="cv-formula" id="cvFormula"></div></div>
+    <div class="fee-pair">
+      <div class="supply rv"><svg id="donut" viewBox="0 0 220 220" aria-label="Where the supply goes"></svg><div class="sp-legend" id="spLegend"></div></div>
+      <div class="calc rv"><h3>What a coin's volume pays</h3><label><span class="lbl">Volume on the curve, SOL</span><input id="calcVol" type="range" min="10" max="2000" step="10" value="400"></label><div class="calc-out"><div><b id="calcV">400 SOL</b><span>volume</span></div><div><b id="calcC">2 SOL</b><span>to the creator</span></div><div><b id="calcP">2 SOL</b><span>to the pot</span></div></div></div>
+    </div>
+    <div class="addr rv" id="addrList"></div>
+  </div>
+</section>
+
+<!-- ================================================================ $BATTLZ, shown once the address is set -->
+<section class="zone token hide" id="token">
+  <p class="eyebrow rv"><b>$BATTLZ</b> — The house coin<i></i></p>
+  <div class="tok rv"><div class="ca"><span class="lbl">Contract address</span><code id="caText"></code><button class="btn sm ink" id="caCopy">Copy</button></div><div class="tok-links" id="tokLinks"></div></div>
+</section>
+
+<div class="tape" aria-hidden="true"><div class="tape-in"><span>Launch a coin</span><span>Build the robot</span><span>Post the receipts</span><span>Fight on Friday</span><span>Last one standing</span><span>Launch a coin</span><span>Build the robot</span><span>Post the receipts</span><span>Fight on Friday</span><span>Last one standing</span></div></div>
+
+<!-- ================================================================ 10 questions -->
+<section class="zone dark faq" id="faq">
+  <p class="eyebrow rv"><b>10</b> — Questions<i></i></p>
+  <div class="faq-grid">
+    <div class="faq-side">
+      <h2 class="h2 rv">Before you <em>launch.</em></h2>
+      <p class="sub rv">The short answers. Every arena and chain word on this page is in the glossary below.</p>
+    </div>
+    <div class="qa" id="qa">
+      <details class="rv"><summary>Is the fight random?</summary><p>It is decided by a seed nobody picks: the hash of the first Solana block at or after Friday 20:00 UTC. With that seed and the published roster, the engine gives the same fight every time, on any machine. The block hash cannot be known before the block is produced.</p></details>
+      <details class="rv"><summary>How do I check a result?</summary><p>Every fight card shows the block, its hash and the replay hash. Open the Verify tab, paste the hash and the engine replays the night in your browser from the same roster. Same replay hash, same fight. The engine is the file assets/js/sim.js on this site.</p></details>
+      <details class="rv"><summary>What decides my bot's weight class?</summary><p>The SOL in your coin's curve vault at the fight block, read from the last transaction on that vault before the block. Under 1 SOL: fairyweight. 1 to 5: antweight. 5 to 20: beetleweight. 20 to 45: hobbyweight. 45 to 85: featherweight. Graduated: heavyweight.</p></details>
+      <details class="rv"><summary>Can a small bot win?</summary><p>Yes. Small bots are quicker and turn faster, the spawn order comes from the seed, and the pit, the saws and the live floor do not care about size. Bigger classes win more often, which is the point of buying a coin before the bell.</p></details>
+      <details class="rv"><summary>Where do the creator fees go?</summary><p>To a fee vault on Raydium LaunchLab keyed to the creator's wallet, in SOL. The creator claims it from the creator section, or anywhere else, whenever they like. BATTLZ never holds it. After graduation the Raydium pool keeps a creator fee for the same wallet.</p></details>
+      <details class="rv"><summary>What if the creator never builds the bot?</summary><p>Then its build sheet stays empty for everyone to see, and the sim bot fights with no upgrades. Every receipt is public and signed by the creator's wallet, so the bots that are really being built are easy to tell apart.</p></details>
+      <details class="rv"><summary>What is the pot and who gets it?</summary><p>The BATTLZ platform fee on every BATTLZ curve trade collects in the pad's fee vault. After a fight, the pot buys the winning coin and the coins bought are burned. Both steps are on-chain transactions with a memo naming the fight, shown on the fight card.</p></details>
+      <details class="rv"><summary>What happens at graduation?</summary><p>At 85 SOL raised the coin migrates to a Raydium CPMM pool. 90% of the pool's LP is burned and 10% is locked as a Raydium fee key for the pad. The bot fights as a heavyweight from then on.</p></details>
+      <details class="rv"><summary>What does a launch cost?</summary><p>The network rent for the new mint, metadata, pool and vaults, plus the transaction fee and your first buy if you add one. The launch form simulates the transaction before you sign and shows the exact cost.</p></details>
+      <details class="rv"><summary>Is BATTLZ part of BattleBots, NHRL or Raydium?</summary><p>No. BATTLZ is an independent project that uses Raydium LaunchLab, a public program anyone can build on. It is not affiliated with Raydium, BattleBots, NHRL, Robot Wars or any league.</p></details>
+    </div>
+  </div>
+  <div class="blk glossary" id="glossary">
+    <div class="zhead">
+      <p class="kick2 rv">Glossary · 39 words</p>
+      <h3 class="h3 rv">Speak robot. <em>Speak chain.</em></h3>
+      <div class="chips rv" id="glChips"><button class="chip on" data-g="all">All</button><button class="chip" data-g="arena">Arena</button><button class="chip" data-g="build">Build</button><button class="chip" data-g="chain">Chain</button></div>
+    </div>
+    <div class="gl" id="glGrid"></div>
+  </div>
+</section>
+
+<!-- ================================================================ end -->
+<section class="zone hot end" id="end">
+  <div class="end-art" id="endArt" aria-hidden="true"></div>
+  <h2 class="h2 end-h rv">Build a bot before <span class="r">Friday.</span></h2>
+  <div class="cta rv"><a class="btn red lg" href="#launch">Launch a bot</a><a class="btn ghost lg" href="#arena">Watch the arena</a></div>
+</section>
+</main>
+
+<!-- dialogs -->
+<div class="modal hide" id="walletModal" role="dialog" aria-modal="true" aria-label="Connect a wallet"><div class="mbox"><button class="mx" data-close aria-label="Close">×</button><h3>Connect a wallet</h3><div class="wlist" id="wList"></div><p class="note">BATTLZ never sees your keys. Every transaction is built by the server and signed in your wallet.</p></div></div>
+<div class="modal hide" id="botModal" role="dialog" aria-modal="true" aria-label="Bot sheet"><div class="mbox wide"><button class="mx" data-close aria-label="Close">×</button><div id="botSheet"></div></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="/assets/js/sim.js?v=3"></script>
+<script src="/assets/js/bot.js?v=3"></script>
+<script src="/assets/js/arena.js?v=3"></script>
+<script src="/assets/js/app.js?v=7"></script>
+<script src="/assets/js/more.js?v=7"></script>
+</body>
+</html>

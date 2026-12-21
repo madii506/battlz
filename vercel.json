@@ -1,0 +1,9 @@
+{
+  "cleanUrls": true,
+  "functions": { "api/battlz.js": { "maxDuration": 60, "memory": 1024 } },
+  "headers": [
+    { "source": "/assets/(.*)", "headers": [{ "key": "cache-control", "value": "public, max-age=3600" }] },
+    { "source": "/bots/(.*)", "headers": [{ "key": "cache-control", "value": "public, max-age=86400" }, { "key": "access-control-allow-origin", "value": "*" }] },
+    { "source": "/(.*)", "headers": [{ "key": "x-content-type-options", "value": "nosniff" }, { "key": "referrer-policy", "value": "strict-origin-when-cross-origin" }] }
+  ]
+}
