@@ -1,7 +1,8 @@
 // BATTLZ API: every coin builds a fighting robot.
 // Coins launch on Raydium LaunchLab under the BATTLZ platform config. The creator fee (in SOL) goes to the coin's creator,
-// who builds the real robot and posts each part's receipt on-chain. Every Friday 20:00 UTC all bots fight in a deterministic
-// sim seeded by the hash of the first Solana block at or after the bell; anyone can replay it.
+// who builds the real robot and posts each part's receipt on-chain. A new round starts every few minutes: every bot fights in a
+// deterministic sim seeded by the hash of the first Solana block at or after the round starts. Any creator can also challenge
+// another bot; the challenge is a memo and the hash of the block that records it seeds the battle. Anyone can replay both.
 // There is no database. The register is a list of Solana memos ("battlz:{...}") sent next to a 0-lamport transfer to a tag
 // address nobody holds a key for. Pools, vaults and metadata are read straight from the chain.
 //   GET  a=cfg · a=bots · a=bot&m= · a=fight&f=next|last|YYYY-MM-DD · a=fights · a=garage&w= · a=m (coin metadata) · a=sig&s=
@@ -36,7 +37,8 @@ const ADMIN = key(process.env.BATTLZ_ADMIN || CFG.admin);
 const PAD = key(process.env.BATTLZ_PAD || CFG.pad) || (ADMIN ? SEED('platform_config', ADMIN) : null);
 const CA = key(process.env.BATTLZ_CA || CFG.ca);
 const CP_CONFIG = key(process.env.BATTLZ_CP_CONFIG || CFG.cpConfig) || new PublicKey('EUZHCdd8H7nueb2wLpxUqyuemdbe8TUxfCWcxVfARvgw');
-const SINCE = String(process.env.BATTLZ_SINCE || CFG.since || '2026-12-25'), FIGHT_DAY = 5, FIGHT_HOUR = +(CFG.fightHour || 20);
+const SINCE = String(process.env.BATTLZ_SINCE || CFG.since || '2026-12-21'); // rounds are counted from 00:00 UTC on this day
+const ROUND_MIN = Math.min(1440, Math.max(1, Math.round(+(process.env.BATTLZ_ROUND_MIN || CFG.roundMin || 10)))), ROUND = ROUND_MIN * 60;
 // what the BATTLZ platform config is created with (the console's one-time transaction)
 const PAD_SETUP = { feeRate: 5000, creatorFeeRate: 5000, platformScale: 100000, creatorScale: 0, burnScale: 900000 }; // 1/1,000,000 units
 const LAUNCH = { supply: '1000000000000000', totalSellA: '793100000000000', totalFundRaisingB: '85000000000', decimals: 6 };
@@ -89,7 +91,8 @@ function parseMemo(text) {
   if (j.k === 'part') { const n = j.n | 0, item = clean(j.i, 60), url = String(j.u || ''), proof = String(j.r || ''), usd = Math.round(+j.p * 100) / 100;
     if (n < 1 || n > 6 || item.length < 2 || !okUrl(url) || (proof && !okUrl(proof)) || !(usd >= 0 && usd < 1e6)) return null; return { k: 'part', m, n, item, url, proof, usd }; }
   if (j.k === 'film') { const url = String(j.u || ''); if (!okUrl(url)) return null; return { k: 'film', m, url, title: clean(j.t, 60) }; }
-  if (j.k === 'pot' || j.k === 'burn') { if (!/^\d{4}-\d\d-\d\d$/.test(j.f || '')) return null; return { k: j.k, m, f: j.f, sol: sol4(+j.s || 0), amount: String(j.a || '') }; }
+  if (j.k === 'pot' || j.k === 'burn') { const f = String(j.f == null ? '' : j.f); if (!/^\d{1,9}$/.test(f)) return null; return { k: j.k, m, f, sol: sol4(+j.s || 0), amount: String(j.a || '') }; }
+  if (j.k === 'duel') { if (!key(j.o) || String(j.o) === m) return null; return { k: 'duel', m, o: String(j.o) }; }
   return null;
 }
 async function signers(sigs) { // the fee payer of each memo transaction (our builders make the signer pay), cached for good
@@ -117,6 +120,9 @@ async function register() {
       if (e.p.k === 'part' && e.by === b.creator) { const row = { n: e.p.n, item: e.p.item, url: e.p.url, proof: e.p.proof, usd: e.p.usd, sig: e.sig, slot: e.slot, t: e.t }; b.parts.push(row); }
       if (e.p.k === 'film' && e.by === b.creator) b.films.push({ url: e.p.url, title: e.p.title, sig: e.sig, slot: e.slot, t: e.t }); }
     const pots = signed.filter(e => (e.p.k === 'pot' || e.p.k === 'burn') && ADMIN && e.by === ADMIN.toBase58()).map(e => ({ k: e.p.k, f: e.p.f, mint: e.p.m, sol: e.p.sol, amount: e.p.amount, sig: e.sig, t: e.t }));
+    // battles: only the creator of the challenging bot can sign, and both bots must already be on the pad
+    const duels = signed.filter(e => e.p.k === 'duel').filter(e => { const a = byMint.get(e.p.m), o = byMint.get(e.p.o); return a && o && e.by === a.creator && a.reg.slot < e.slot && o.reg.slot < e.slot; })
+      .map(e => ({ sig: e.sig, slot: e.slot, t: e.t, a: e.p.m, b: e.p.o, by: e.by }));
     // the public feed: every accepted event, newest last
     const feed = []; const sym = m => { const b = byMint.get(m); return b ? b.symbol : ''; };
     for (const x of mints) { const b = byMint.get(x.m); if (b) feed.push({ k: 'bot', mint: x.m, symbol: b.symbol, name: b.name, n: b.n, c: b.c, w: b.w, sig: x.sig, t: x.t }); }
@@ -124,8 +130,9 @@ async function register() {
       if (e.p.k === 'part' && e.by === b.creator) feed.push({ k: 'part', mint: e.p.m, symbol: b.symbol, part: e.p.n, item: e.p.item, usd: e.p.usd, sig: e.sig, t: e.t });
       if (e.p.k === 'film' && e.by === b.creator) feed.push({ k: 'film', mint: e.p.m, symbol: b.symbol, title: e.p.title, url: e.p.url, sig: e.sig, t: e.t }); }
     pots.forEach(p => feed.push({ k: p.k, mint: p.mint, symbol: sym(p.mint), f: p.f, sol: p.sol, amount: p.amount, sig: p.sig, t: p.t }));
+    duels.forEach(d => feed.push({ k: 'duel', mint: d.a, symbol: sym(d.a), vs: d.b, vsSymbol: sym(d.b), sig: d.sig, t: d.t }));
     feed.sort((a, b) => a.t - b.t);
-    return { bots, byMint, pots, feed, events: ev.length };
+    return { bots, byMint, pots, duels, feed, events: ev.length };
   });
 }
 const partSlots = (parts, beforeSlot) => { const s = new Set(); parts.forEach(p => { if (beforeSlot == null || p.slot < beforeSlot) s.add(p.n); }); return [...s].sort(); };
@@ -147,21 +154,21 @@ async function live() {
   });
 }
 
-// ---------------------------------------------------------------- Friday nights
+// ---------------------------------------------------------------- rounds: a new one every ROUND_MIN minutes, every bot on the card
 const DAY = 86400;
-function fightTs(dateStr) { const [y, m, d] = dateStr.split('-').map(Number); return Date.UTC(y, m - 1, d, FIGHT_HOUR, 0, 0) / 1000; }
-function keyOf(ts) { return new Date(ts * 1000).toISOString().slice(0, 10); }
-function nextFightTs(now) { const d = new Date(now * 1000); let ts = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), FIGHT_HOUR) / 1000; ts += ((FIGHT_DAY - d.getUTCDay() + 7) % 7) * DAY; if (ts <= now) ts += 7 * DAY; return Math.max(ts, fightTs(SINCE)); }
-function pastFights(now) { const list = []; let ts = fightTs(SINCE); while (ts <= now - 90) { list.push(ts); ts += 7 * DAY; } return list; }
+const EPOCH = (() => { const [y, m, d] = SINCE.split('-').map(Number); return Date.UTC(y, m - 1, d) / 1000; })();
+const roundTs = n => EPOCH + n * ROUND;
+const nextRoundN = now => Math.max(0, Math.floor((now - EPOCH) / ROUND) + 1);
+const lastRoundN = now => { const n = Math.floor((now - 90 - EPOCH) / ROUND); return n >= 0 ? n : null; }; // the newest round whose first block has settled
 
 async function firstBlockAt(slotGuess) { // the first confirmed slot at or after slotGuess, with its time
   for (let w = 24; w <= 1536; w *= 4) { const s = await conn.getBlocks(slotGuess, slotGuess + w); if (s.length) { const t = await conn.getBlockTime(s[0]); return { slot: s[0], t }; } }
   throw new Error('No blocks found near slot ' + slotGuess);
 }
-async function fightBlock(ts) { // the first block whose time is at or after the bell: its hash is the seed
+async function fightBlock(ts) { // the first block whose time is at or after the round starts: its hash is the seed
   return once('blk:' + ts, async () => {
-    const tb = await firstBlockAt((await conn.getSlot('finalized')) - 64), top = tb.slot, topT = tb.t; if (topT < ts + 30) throw new Error('The bell has not rung yet');
-    let lo = Math.max(1, top - Math.ceil((topT - ts) / 0.4) - 3000), hi = Math.max(lo + 1, top - Math.floor((topT - ts) / 0.4) + 3000);
+    const tb = await firstBlockAt((await conn.getSlot('finalized')) - 64), top = tb.slot, topT = tb.t; if (topT < ts + 30) throw new Error('This round has not started yet');
+    let lo = Math.max(1, top - Math.ceil((topT - ts) / 0.4) - 3000), hi = Math.min(top, Math.max(lo + 1, top - Math.floor((topT - ts) / 0.4) + 3000)); // recent rounds: never search past the tip
     for (let k = 0; k < 8 && (await firstBlockAt(lo)).t >= ts; k++) lo = Math.max(1, lo - 20000 * (k + 1));
     for (let k = 0; k < 8 && hi < top && (await firstBlockAt(hi)).t < ts; k++) hi = Math.min(top, hi + 20000 * (k + 1));
     while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2), f = await firstBlockAt(mid); if (f.t >= ts) hi = mid; else lo = f.slot >= hi ? hi - 1 : Math.max(mid, f.slot); }
@@ -170,7 +177,7 @@ async function fightBlock(ts) { // the first block whose time is at or after the
     return { slot: f.slot, time: b.blockTime, hash: b.blockhash, anchor: b.signatures[0], txs: b.signatures.length };
   });
 }
-async function lastTxBefore(addr, blk) { // the newest transaction on addr in a slot before the fight block
+async function lastTxBefore(addr, blk) { // the newest transaction on addr in a slot before the round's (or the battle's) block
   let s = (await conn.getSignaturesForAddress(addr, { before: blk.anchor, limit: 1 }))[0];
   if (s && s.slot >= blk.slot) s = null;
   if (!s) { let before; for (let p = 0; p < 10 && !s; p++) { const page = await conn.getSignaturesForAddress(addr, { before, limit: 1000 }); if (!page.length) break; s = page.find(x => x.slot < blk.slot) || null; before = page[page.length - 1].signature; if (page.length < 1000) break; } }
@@ -185,43 +192,77 @@ async function vaultAt(vault, blk) {
     return { sol: post ? +post.uiTokenAmount.amount / 1e9 : 0, sig: s.signature, slot: s.slot };
   });
 }
-async function graduatedBefore(b, blk) { // a CPMM pool for this coin with a transaction before the fight block
+async function graduatedBefore(b, blk) { // a CPMM pool for this coin with a transaction before the block
   const [a, c] = [new PublicKey(b.mint), WSOL].sort((x, y) => Buffer.compare(x.toBuffer(), y.toBuffer()));
   const pool = PublicKey.findProgramAddressSync([Buffer.from('pool'), CP_CONFIG.toBuffer(), a.toBuffer(), c.toBuffer()], CPMM)[0];
   return !!(await lastTxBefore(pool, blk).catch(() => null));
 }
 const specOf = (b, sol, grad, slots) => ({ id: b.mint, name: b.name, symbol: b.symbol, n: b.n, c: b.c, w: b.w, k: SIM.classFor(sol, grad), parts: slots, sol: grad ? Math.max(sol, 85) : sol });
 
-async function fight(f) {
+async function weighIn(b, blk) { // a bot as it stood just before a block: SOL in its curve, graduation, the parts posted
+  const v = await vaultAt(b.vaultB, blk); const grad = v.sol >= 84.5 || (b.p.status >= 2 && await graduatedBefore(b, blk));
+  const slots = partSlots(b.parts, blk.slot); return { ...specOf(b, v.sol, grad, slots), creator: b.creator, inCurve: sol4(v.sol), graduated: grad, cls: SIM.CLASSES[SIM.classFor(v.sol, grad)].name, vaultSig: v.sig, x: b.x };
+}
+async function round(f) {
   const now = Math.floor(Date.now() / 1000);
-  if (f === 'next' || !f) { // the card for the coming Friday, as if the bell rang now
-    const ts = nextFightTs(now), L = await live();
+  if (f === 'next' || !f) { // the card for the coming round, as if it started now
+    const n = nextRoundN(now), ts = roundTs(n), L = await live();
     const entrants = L.bots.map(b => ({ ...specOf(b, b.inCurve, b.graduated, b.slots), creator: b.creator, cls: b.cls, x: b.x }));
-    return { key: keyOf(ts), ts, status: 'upcoming', now, entrants, heats: Math.max(1, Math.ceil(Math.min(entrants.length, 128) / SIM.HEAT)), rules: rules() };
+    return { n, key: String(n), ts, status: 'upcoming', now, entrants, heats: Math.max(1, Math.ceil(Math.min(entrants.length, 128) / SIM.HEAT)), rules: rules() };
   }
-  const ts = f === 'last' ? pastFights(now).pop() : fightTs(f);
-  if (!ts || !/^\d{4}-\d\d-\d\d$/.test(keyOf(ts))) throw new Error('No fight on that date');
-  if (new Date(ts * 1000).getUTCDay() !== FIGHT_DAY || ts < fightTs(SINCE)) throw new Error('Fights are on Fridays from ' + SINCE);
-  if (ts > now - 90) return { key: keyOf(ts), ts, status: 'upcoming', now };
-  return once('fight:' + ts, async () => {
+  const n = f === 'last' ? lastRoundN(now) : (/^\d{1,9}$/.test(String(f)) ? +f : NaN);
+  if (n == null || !Number.isFinite(n)) throw new Error(f === 'last' ? 'No round has been played yet' : 'No such round');
+  const ts = roundTs(n); if (ts > now - 90) return { n, key: String(n), ts, status: 'upcoming', now };
+  const R = await once('round:' + n, async () => { // the fight itself is fixed for good once its block is in
     const blk = await fightBlock(ts), reg = await register();
     const ins = reg.bots.filter(b => b.reg.slot < blk.slot);
-    const rows = [];
-    for (const c of chunk(ins, 6)) rows.push(...await Promise.all(c.map(async b => {
-      const v = await vaultAt(b.vaultB, blk); const grad = v.sol >= 84.5 || (b.p.status >= 2 && await graduatedBefore(b, blk));
-      const slots = partSlots(b.parts, blk.slot); return { ...specOf(b, v.sol, grad, slots), creator: b.creator, inCurve: sol4(v.sol), graduated: grad, cls: SIM.CLASSES[SIM.classFor(v.sol, grad)].name, vaultSig: v.sig, x: b.x };
-    })));
+    const rows = []; for (const c of chunk(ins, 6)) rows.push(...await Promise.all(c.map(b => weighIn(b, blk))));
     const seed = blk.hash, res = rows.length >= 2 ? SIM.tournament(seed, rows) : null;
-    const pots = reg.pots.filter(p => p.f === keyOf(ts));
-    return { key: keyOf(ts), ts, status: rows.length >= 2 ? 'final' : 'no-contest', block: { slot: blk.slot, hash: blk.hash, time: blk.time, txs: blk.txs, anchor: blk.anchor }, seed, entrants: rows, result: res, pots, engine: SIM.VERSION };
+    return { n, key: String(n), ts, status: rows.length >= 2 ? 'final' : 'no-contest', block: { slot: blk.slot, hash: blk.hash, time: blk.time, txs: blk.txs, anchor: blk.anchor }, seed, entrants: rows, result: res, engine: SIM.VERSION };
+  });
+  const reg = await register(); return { ...R, pots: reg.pots.filter(p => p.f === String(n)) }; // pot steps for the round can land any time after it
+}
+function rounds() { // the latest rounds (numbers and start times); each one is computed when it is opened
+  const now = Math.floor(Date.now() / 1000), last = lastRoundN(now), list = [];
+  if (last != null) for (let n = last; n >= Math.max(0, last - 11); n--) list.push({ n, ts: roundTs(n) });
+  const nx = nextRoundN(now); return { rounds: list, next: { n: nx, ts: roundTs(nx) }, period: ROUND, epoch: EPOCH, now };
+}
+// ---------------------------------------------------------------- battles: a creator challenges another bot, the block that records it seeds the fight
+async function battle(s) {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{60,100}$/.test(s || '')) throw new Error('Bad signature');
+  return once('duel:' + s, async () => {
+    const st = (await conn.getSignatureStatuses([s], { searchTransactionHistory: true })).value[0];
+    if (!st) throw new Error('Not on-chain yet'); if (st.err) throw new Error('That transaction failed');
+    if (st.confirmationStatus !== 'finalized') throw new Error('Waiting for the block to finalize');
+    const reg = await register(); let e = reg.duels.find(d => d.sig === s);
+    if (!e) { // landed after the register was last read: find it among the newest memos on the tag
+      const r = (await conn.getSignaturesForAddress(TAG, { limit: 200 })).find(x => x.signature === s); if (!r) throw new Error('Not in the BATTLZ register');
+      const p = parseMemo(r.memo); if (!p || p.k !== 'duel') throw new Error('Not a BATTLZ challenge');
+      e = { sig: s, slot: r.slot, t: r.blockTime || 0, a: p.m, b: p.o, by: (await signers([s]))[s] }; cache.delete('register'); } // the cached register is behind: read it again next time
+    const A = reg.byMint.get(e.a), B = reg.byMint.get(e.b);
+    if (!A || !B) throw new Error('Both bots must be on the BATTLZ pad');
+    if (e.by !== A.creator) throw new Error('Only the creator of $' + A.symbol + ' can challenge with it');
+    if (!(A.reg.slot < e.slot && B.reg.slot < e.slot)) throw new Error('Both bots must exist before the challenge');
+    const blk = { slot: e.slot, anchor: s };
+    const bk = await conn.getBlock(e.slot, { transactionDetails: 'none', rewards: false, maxSupportedTransactionVersion: 0, commitment: 'finalized' });
+    const [a, b] = await Promise.all([weighIn(A, blk), weighIn(B, blk)]);
+    const r = new SIM.Fight({ seed: bk.blockhash, bots: [a, b] }).run().result();
+    return { sig: s, slot: e.slot, time: bk.blockTime || e.t, by: e.by, seed: bk.blockhash, a, b, result: { winner: r.winner, seconds: r.seconds, judged: r.judged, hash: r.hash }, engine: SIM.VERSION };
   });
 }
-async function fights() {
-  const now = Math.floor(Date.now() / 1000), list = pastFights(now).slice(-8).reverse(); const outL = [];
-  for (const ts of list) { try { const F = await fight(keyOf(ts)); outL.push({ key: F.key, ts, status: F.status, winner: F.result ? F.result.winner : null, entrants: (F.entrants || []).length, seed: F.seed || null, slot: F.block ? F.block.slot : null }); } catch (e) { outL.push({ key: keyOf(ts), ts, status: 'pending', error: String(e.message || e).slice(0, 120) }); } }
-  return { fights: outL, next: nextFightTs(now) };
+function battles(q) { // the newest accepted challenges, optionally for one bot
+  return register().then(reg => { const m = q.get('m'); let l = reg.duels.slice().reverse(); if (m) l = l.filter(d => d.a === m || d.b === m);
+    const sym = x => { const b = reg.byMint.get(x); return b ? b.symbol : ''; }; return { battles: l.slice(0, 40).map(d => ({ sig: d.sig, slot: d.slot, t: d.t, a: d.a, b: d.b, aSym: sym(d.a), bSym: sym(d.b) })), total: l.length }; });
 }
-function rules() { return { fightDayUTC: 'Friday', fightHourUTC: FIGHT_HOUR, seconds: SIM.FIGHT_S, pitAt: SIM.PIT_AT, floorAt: SIM.RING_AT, count: SIM.COUNT_S, heat: SIM.HEAT, engine: SIM.VERSION }; }
+async function buildBattle(req) {
+  const B = await body(req); const wallet = pk(B.wallet, 'Connect a wallet first'), mint = pk(B.mint, 'Pick your bot'), vs = pk(B.vs, 'Pick a bot to fight');
+  if (mint.equals(vs)) throw new Error('Pick another bot to fight');
+  const reg = await register(), A = reg.byMint.get(mint.toBase58()), O = reg.byMint.get(vs.toBase58());
+  if (!A) throw new Error('Your bot is not on the BATTLZ pad'); if (!O) throw new Error('That bot is not on the BATTLZ pad');
+  if (A.creator !== wallet.toBase58()) throw new Error('Only the creator of $' + A.symbol + ' can challenge with it');
+  const [t] = await pack(wallet, [[memoIx(wallet, { k: 'duel', m: mint.toBase58(), o: vs.toBase58() }), tagIx(wallet)]]); return { tx: t.tx };
+}
+function rules() { return { roundMinutes: ROUND_MIN, epoch: EPOCH, seconds: SIM.FIGHT_S, pitAt: SIM.PIT_AT, floorAt: SIM.RING_AT, count: SIM.COUNT_S, heat: SIM.HEAT, engine: SIM.VERSION }; }
 
 // ---------------------------------------------------------------- config, from the chain
 async function cfg(req) {
@@ -323,17 +364,21 @@ async function buildPad(req) { // one-time: creates the BATTLZ platform config w
 async function buildPot(req) { const B = await body(req); const wallet = pk(B.wallet, 'Connect a wallet first'); if (!PAD || !ADMIN || !wallet.equals(ADMIN)) throw new Error('Admin only');
   const L = R(), ray = await raydiumFor(wallet); const made = await ray.launchpad.claimVaultPlatformFee({ programId: LAUNCHLAB, platformId: PAD, mintB: WSOL, claimFeeWallet: wallet, txVersion: L.TxVersion.LEGACY });
   const [t] = await pack(wallet, [[...cuIx(200000), ...noBudget(txsOf(made)), closeWsolIx(wallet)]]); return { tx: t.tx }; }
+async function mustHaveWon(f, mint) { // the pot only ever buys and burns the bot that won that round
+  const F = await round(f); if (F.status !== 'final') throw new Error('Round #' + f + (F.status === 'upcoming' ? ' has not been played yet' : ' had no winner'));
+  if (F.result.winner !== mint.toBase58()) throw new Error('That bot did not win round #' + f); }
 async function buildPotBuy(req) { // the pot buys the winner on its curve; the tokens are burned in the next step
   const B = await body(req); const wallet = pk(B.wallet, 'Connect a wallet first'); if (!PAD || !ADMIN || !wallet.equals(ADMIN)) throw new Error('Admin only');
-  const mint = pk(B.mint, 'Pick the winner'), sol = +B.sol, f = String(B.f || ''); if (!(sol > 0 && sol < 10000)) throw new Error('How much SOL from the pot?'); if (!/^\d{4}-\d\d-\d\d$/.test(f)) throw new Error('Which fight?');
+  const mint = pk(B.mint, 'Pick the winner'), sol = +B.sol, f = String(B.f == null ? '' : B.f).trim(); if (!(sol > 0 && sol < 10000)) throw new Error('How much SOL from the pot?'); if (!/^\d{1,9}$/.test(f)) throw new Error('Which round? Its number');
+  await mustHaveWon(f, mint);
   const p = decodePool((await conn.getAccountInfo(poolOf(mint)) || {}).data); if (!p) throw new Error('Not a LaunchLab coin'); if (p.status !== 0) throw new Error('This coin graduated: buy it on Raydium or Jupiter, then burn here');
   const L = R(), ray = await raydiumFor(wallet); const made = await ray.launchpad.buyToken({ programId: LAUNCHLAB, mintA: mint, buyAmount: new BN(lam(sol)), slippage: new BN(300), txVersion: L.TxVersion.LEGACY });
   const [t] = await pack(wallet, [[...cuIx(300000), ...noBudget(txsOf(made)), memoIx(wallet, { k: 'pot', m: mint.toBase58(), f, s: sol }), tagIx(wallet)]]); return { tx: t.tx };
 }
 async function buildBurn(req) {
   const B = await body(req); const wallet = pk(B.wallet, 'Connect a wallet first'); if (!ADMIN || !wallet.equals(ADMIN)) throw new Error('Admin only');
-  const mint = pk(B.mint, 'Pick the winner'), f = String(B.f || ''); if (!/^\d{4}-\d\d-\d\d$/.test(f)) throw new Error('Which fight?');
-  const mi = await conn.getAccountInfo(mint); if (!mi) throw new Error('Unknown mint'); const prog = mi.owner;
+  const mint = pk(B.mint, 'Pick the winner'), f = String(B.f == null ? '' : B.f).trim(); if (!/^\d{1,9}$/.test(f)) throw new Error('Which round? Its number');
+  await mustHaveWon(f, mint); const mi = await conn.getAccountInfo(mint); if (!mi) throw new Error('Unknown mint'); const prog = mi.owner;
   const ata = PublicKey.findProgramAddressSync([wallet.toBuffer(), prog.toBuffer(), mint.toBuffer()], ATA)[0]; const acc = await conn.getAccountInfo(ata); const amount = acc ? acc.data.readBigUInt64LE(64) : 0n;
   if (!amount) throw new Error('No tokens of this coin in the admin wallet');
   const data = Buffer.alloc(9); data[0] = 8; data.writeBigUInt64LE(amount, 1);
@@ -409,7 +454,7 @@ function metadata(q, req) { // the coin's metadata JSON: name, ticker, picture o
   const c = Math.min(3, Math.max(0, q.get('c') | 0)), w = Math.min(5, Math.max(0, q.get('w') | 0)), name = clean(q.get('n'), 32), symbol = clean(q.get('s'), 10), x = q.get('x') || '';
   const Ch = SIM.CHASSIS[c], W = SIM.WEAPONS[w], o = origin(req);
   return { name, symbol, image: `${o}/bots/c${c}w${w}.png`, external_url: o,
-    description: `${name} is a BATTLZ fighting robot: ${Ch.full.toLowerCase()} with a ${W.full.toLowerCase()}. Its creator builds the real robot with the creator fees and posts every part's receipt on-chain. Every Friday at ${FIGHT_HOUR}:00 UTC all BATTLZ bots fight. Last one standing wins.`,
+    description: `${name} is a BATTLZ fighting robot: ${Ch.full.toLowerCase()} with a ${W.full.toLowerCase()}. Its creator builds the real robot with the creator fees and posts every part's receipt on-chain. A new BATTLZ round starts every ${ROUND_MIN} minutes, and any bot can be challenged to a battle at any time.`,
     attributes: [{ trait_type: 'Drive', value: Ch.full }, { trait_type: 'Weapon', value: W.full }, { trait_type: 'Arena', value: 'BATTLZ' }],
     ...(okX(x) ? { twitter: 'https://x.com/' + x } : {}), website: o };
 }
@@ -418,14 +463,17 @@ module.exports = async (req, res) => {
   try {
     const q = new URL(req.url, 'http://x').searchParams; const a = q.get('a') || 'cfg';
     if (req.method === 'POST') {
-      const fns = { trade: buildTrade, launch: buildLaunch, register: buildRegister, part: buildPart, film: buildFilm, claim: buildClaim, pad: buildPad, pot: buildPot, potbuy: buildPotBuy, burn: buildBurn, send };
+      const fns = { trade: buildTrade, launch: buildLaunch, register: buildRegister, part: buildPart, film: buildFilm, battle: buildBattle, claim: buildClaim, pad: buildPad, pot: buildPot, potbuy: buildPotBuy, burn: buildBurn, send };
       if (!fns[a]) return out(res, 404, { error: 'unknown action' }); return out(res, 200, await fns[a](req));
     }
     if (a === 'cfg') return out(res, 200, await cfg(req), 's-maxage=60, stale-while-revalidate=300');
     if (a === 'bots') return out(res, 200, await live(), 's-maxage=10, stale-while-revalidate=30');
     if (a === 'bot') return out(res, 200, await bot(q.get('m')), 's-maxage=10');
-    if (a === 'fight') { const F = await fight(q.get('f')); return out(res, 200, F, F.status === 'final' || F.status === 'no-contest' ? 's-maxage=86400, stale-while-revalidate=604800' : 's-maxage=15'); }
-    if (a === 'fights') return out(res, 200, await fights(), 's-maxage=60');
+    if (a === 'round') { const n = q.get('n'), F = await round(n); // a settled round never changes, but its pot steps (memos) arrive later, so even a numbered round is re-read every few minutes
+      return out(res, 200, F, /^\d+$/.test(n || '') && (F.status === 'final' || F.status === 'no-contest') ? 's-maxage=180, stale-while-revalidate=86400' : 's-maxage=10, stale-while-revalidate=30'); }
+    if (a === 'rounds') return out(res, 200, rounds(), 's-maxage=10');
+    if (a === 'battle') return out(res, 200, await battle(q.get('s')), 'public, s-maxage=31536000, immutable');
+    if (a === 'battles') return out(res, 200, await battles(q), 's-maxage=10, stale-while-revalidate=30');
     if (a === 'garage') return out(res, 200, await garage(q.get('w')), 'no-store');
     if (a === 'sig') return out(res, 200, await sigStatus(q.get('s')));
     if (a === 'm') return out(res, 200, metadata(q, req), 'public, max-age=3600, s-maxage=86400');
@@ -436,5 +484,5 @@ module.exports = async (req, res) => {
     return out(res, 404, { error: 'unknown action' });
   } catch (e) { return out(res, 400, { error: String(e && e.message || e).slice(0, 300) }); }
 };
-module.exports._test = { net, feedOut, quote, hold, buildTrade, curveState, ENGINE_HASH, conn, cache, forever, TAG, PAD, CONFIG_SOL, LAUNCHLAB, decodePool, decodeMeta, parseMemo, register, live, fight, fights, fightBlock, vaultAt, nextFightTs, pastFights, fightTs, keyOf, cfg, metadata, metaUri,
+module.exports._test = { net, feedOut, quote, hold, buildTrade, curveState, ENGINE_HASH, conn, cache, forever, TAG, PAD, CONFIG_SOL, LAUNCHLAB, decodePool, decodeMeta, parseMemo, register, live, round, rounds, battle, battles, buildBattle, fightBlock, vaultAt, nextRoundN, lastRoundN, roundTs, EPOCH, ROUND, cfg, metadata, metaUri,
   buildLaunch, buildPart, buildClaim, buildPad, poolOf, metaOf, creatorVaultOf, platformVaultOf, SEED, memoIx, tagIx, send, PREFIX };
