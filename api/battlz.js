@@ -165,6 +165,11 @@ async function firstBlockAt(slotGuess) { // the first confirmed slot at or after
   for (let w = 24; w <= 1536; w *= 4) { const s = await conn.getBlocks(slotGuess, slotGuess + w); if (s.length) { const t = await conn.getBlockTime(s[0]); return { slot: s[0], t }; } }
   throw new Error('No blocks found near slot ' + slotGuess);
 }
+async function rawBlock(slot, details) { // web3.js 1.x validates getBlock against the full-transactions schema unless details are 'accounts' or 'none', so 'signatures' is asked of the RPC directly
+  const r = await conn._rpcRequest('getBlock', [slot, { encoding: 'json', transactionDetails: details, rewards: false, maxSupportedTransactionVersion: 0, commitment: 'finalized' }]);
+  if (r && r.error) throw new Error('Could not read block ' + slot + ': ' + (r.error.message || r.error.code));
+  if (!r || !r.result) throw new Error('Block ' + slot + ' is not available yet'); return r.result;
+}
 async function fightBlock(ts) { // the first block whose time is at or after the round starts: its hash is the seed
   return once('blk:' + ts, async () => {
     const tb = await firstBlockAt((await conn.getSlot('finalized')) - 64), top = tb.slot, topT = tb.t; if (topT < ts + 30) throw new Error('This round has not started yet');
@@ -173,12 +178,12 @@ async function fightBlock(ts) { // the first block whose time is at or after the
     for (let k = 0; k < 8 && hi < top && (await firstBlockAt(hi)).t < ts; k++) hi = Math.min(top, hi + 20000 * (k + 1));
     while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2), f = await firstBlockAt(mid); if (f.t >= ts) hi = mid; else lo = f.slot >= hi ? hi - 1 : Math.max(mid, f.slot); }
     const f = await firstBlockAt(hi);
-    const b = await conn.getBlock(f.slot, { transactionDetails: 'signatures', rewards: false, maxSupportedTransactionVersion: 0, commitment: 'finalized' });
-    return { slot: f.slot, time: b.blockTime, hash: b.blockhash, anchor: b.signatures[0], txs: b.signatures.length };
+    const b = await rawBlock(f.slot, 'signatures'), sg = b.signatures || []; if (!sg.length) throw new Error('Block ' + f.slot + ' has no transactions to anchor the weigh-in');
+    return { slot: f.slot, time: b.blockTime, hash: b.blockhash, anchor: sg[0], txs: sg.length };
   });
 }
 async function lastTxBefore(addr, blk) { // the newest transaction on addr in a slot before the round's (or the battle's) block
-  let s = (await conn.getSignaturesForAddress(addr, { before: blk.anchor, limit: 1 }))[0];
+  let s = null; try { s = (await conn.getSignaturesForAddress(addr, { before: blk.anchor, limit: 1 }))[0] || null; } catch (e) { s = null; } // an RPC that refuses the anchor falls back to paging by slot
   if (s && s.slot >= blk.slot) s = null;
   if (!s) { let before; for (let p = 0; p < 10 && !s; p++) { const page = await conn.getSignaturesForAddress(addr, { before, limit: 1000 }); if (!page.length) break; s = page.find(x => x.slot < blk.slot) || null; before = page[page.length - 1].signature; if (page.length < 1000) break; } }
   return s || null;
@@ -244,7 +249,7 @@ async function battle(s) {
     if (e.by !== A.creator) throw new Error('Only the creator of $' + A.symbol + ' can challenge with it');
     if (!(A.reg.slot < e.slot && B.reg.slot < e.slot)) throw new Error('Both bots must exist before the challenge');
     const blk = { slot: e.slot, anchor: s };
-    const bk = await conn.getBlock(e.slot, { transactionDetails: 'none', rewards: false, maxSupportedTransactionVersion: 0, commitment: 'finalized' });
+    const bk = await rawBlock(e.slot, 'none');
     const [a, b] = await Promise.all([weighIn(A, blk), weighIn(B, blk)]);
     const r = new SIM.Fight({ seed: bk.blockhash, bots: [a, b] }).run().result();
     return { sig: s, slot: e.slot, time: bk.blockTime || e.t, by: e.by, seed: bk.blockhash, a, b, result: { winner: r.winner, seconds: r.seconds, judged: r.judged, hash: r.hash }, engine: SIM.VERSION };
