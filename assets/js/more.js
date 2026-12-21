@@ -8,13 +8,15 @@
   const ago = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ? Math.floor(s) + 's ago' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago'; };
   const inView = el => { const r = (typeof el === 'string' ? $(el) : el).getBoundingClientRect(); return r.bottom > -100 && r.top < innerHeight + 100; };
   const pct = (v, d) => (v * 100).toFixed(d == null ? 1 : d) + '%';
+  const pcts = xs => { const t = xs.reduce((a, b) => a + b, 0) || 1, raw = xs.map(x => x / t * 100), fl = raw.map(Math.floor); let left = 100 - fl.reduce((a, b) => a + b, 0); // whole percents that add up to 100
+    raw.map((r, i) => [r - fl[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { fl[i]++; left--; } }); return xs.every(x => !x) ? xs.map(() => 0) : fl; };
 
   // ---------------------------------------------------------------- one worker, many jobs
   let WK = null, jid = 0; const jobs = new Map();
   function worker() { if (WK) return WK; WK = new Worker('/assets/js/worker.js?v=3'); WK.onmessage = e => { const f = jobs.get(e.data.id); if (f) { f(e.data); if (e.data.final) jobs.delete(e.data.id); } }; WK.onerror = () => toast('The fight worker stopped. Reload to try again.'); return WK; }
   function job(type, payload, cb) { const id = ++jid; jobs.set(id, cb); worker().postMessage(Object.assign({ id, type }, payload)); return id; }
   function stop(id) { if (id && WK) { WK.postMessage({ type: 'cancel', id }); jobs.delete(id); } }
-  const roster = mod => { // this week's card (or the house bots), optionally with one bot pumped
+  const roster = mod => { // the current card (or the house bots), optionally with one bot pumped
     if (D.bots.length < 2) return Z.house().map(h => ({ ...h, sol: h.k * 10 }));
     return D.bots.slice().sort((p, q) => q.inCurve - p.inCurve || (p.mint < q.mint ? -1 : 1)).map(b => { const sol = b.inCurve + (mod && mod.mint === b.mint ? mod.sol : 0), grad = b.graduated || sol >= 85;
       return { id: b.mint, name: b.name, symbol: b.symbol, c: b.c, w: b.w, k: S.classFor(sol, grad), parts: b.slots, sol: grad ? Math.max(85, sol) : sol }; }); };
@@ -44,7 +46,7 @@
       order.forEach((b, i) => { const el = FC.rows.get(b.id), w = (m.wins[b.id] || 0) / done; el.classList.toggle('lead', i === 0); $('.rk', el).textContent = i + 1; $('s', el).style.width = (top ? w / top * 100 : 0) + '%'; $('.wbar b', el).textContent = pct(w);
         $('.pl', el).textContent = m.place[b.id] ? (m.place[b.id] / done).toFixed(1) : '–'; $('.ko', el).textContent = ((m.kos[b.id] || 0) / done).toFixed(2); box.appendChild(el); });
       const k = m.done / m.n; $('#fcRing').style.strokeDashoffset = 326.7 * (1 - k); $('#fcPct').textContent = Math.round(k * 100) + '%'; $('#fcRate').textContent = num(m.done / Math.max(0.001, m.ms / 1000), 0) + ' fights/s';
-      const o = m.outs, tot = (o.KO + o.PIT + o.COUNT) || 1; $('#fcOuts').innerHTML = [['Knocked out', o.KO], ['Counted out', o.COUNT], ['Into the pit', o.PIT]].map(([a, v]) => `<div><span>${a}</span><i><s style="width:${v / tot * 100}%"></s></i><span>${pct(v / tot, 0)}</span></div>`).join('') + `<div><span>Avg length</span><i></i><span>${Arena.fmt(m.avgSecs)}</span></div>`;
+      const o = m.outs, tot = (o.KO + o.PIT + o.COUNT) || 1, P = pcts([o.KO, o.COUNT, o.PIT]); $('#fcOuts').innerHTML = [['Knocked out', o.KO], ['Counted out', o.COUNT], ['Into the pit', o.PIT]].map(([a, v], i) => `<div><span>${a}</span><i><s style="width:${v / tot * 100}%"></s></i><span>${P[i]}%</span></div>`).join('') + `<div><span>Avg length</span><i></i><span>${Arena.fmt(m.avgSecs)}</span></div>`;
       if (m.final) { $('#fcGo').disabled = false; $('#fcGo').textContent = 'Run it again'; }
     });
   }
@@ -59,7 +61,7 @@
   // head to head
   let DU = 0; $('#duGo').onclick = () => { const R = roster(), a = R.find(x => x.id === $('#duA').value), b = R.find(x => x.id === $('#duB').value); if (!a || !b || a === b) { $('#duTxt').textContent = 'Pick two different bots.'; return; }
     stop(DU); $('#duGo').disabled = true; DU = job('duel', { a, b, n: 400 }, m => { const t = Math.max(1, m.wa + m.wb); $('#duBarA').style.width = (m.wa / t * 100) + '%'; $('#duBarB').style.width = (m.wb / t * 100) + '%';
-      const h = m.how, ht = Math.max(1, h.KO + h.PIT + h.COUNT + h.JUDGES); $('#duTxt').innerHTML = `<b class="r">${esc(lbl(a))} ${pct(m.wa / m.done, 0)}</b> · <b>${esc(lbl(b))} ${pct(m.wb / m.done, 0)}</b> · ${m.done} duels · avg ${Arena.fmt(m.avgSecs)}<br>Ends by KO ${pct(h.KO / ht, 0)}, count ${pct(h.COUNT / ht, 0)}, pit ${pct(h.PIT / ht, 0)}, judges ${pct(h.JUDGES / ht, 0)}`;
+      const h = m.how, E = pcts([h.KO, h.COUNT, h.PIT, h.JUDGES]), pa = Math.round(m.wa / m.done * 100), pb = m.wa + m.wb >= m.done ? 100 - pa : Math.round(m.wb / m.done * 100); $('#duTxt').innerHTML = `<b class="r">${esc(lbl(a))} ${pa}%</b> · <b>${esc(lbl(b))} ${pb}%</b> · ${m.done} duels · avg ${Arena.fmt(m.avgSecs)}<br>Ends by KO ${E[0]}%, count ${E[1]}%, pit ${E[2]}%, judges ${E[3]}%`;
       if (m.final) $('#duGo').disabled = false; }); };
   function fillSelects() { const R = roster(), o = R.map(b => `<option value="${b.id}">${esc(lbl(b))} · ${S.CLASSES[b.k].name.replace('WEIGHT', '')}</option>`).join('');
     const keep = [$('#duA').value, $('#duB').value, $('#wiBot').value]; $('#duA').innerHTML = o; $('#duB').innerHTML = o; $('#wiBot').innerHTML = D.bots.length >= 2 ? o : '<option value="">House bots</option>';
@@ -72,11 +74,12 @@
   async function pollFeed() { let r; try { r = await api('feed'); } catch (e) { return; }
     const ol = $('#regFeed'), first = !seen.size; if (r.feed.length) { const em = $('.re-empty', ol); if (em) em.remove(); }
     const fresh = r.feed.filter(e => !seen.has(e.sig + e.k)); fresh.reverse().forEach((e, i) => { seen.add(e.sig + e.k); const li = document.createElement('li'); li.className = 're'; if (first) li.style.animationDelay = Math.min(i, 12) * 40 + 'ms';
-      const ic = { bot: 'BOT', part: '0' + (e.part || ''), film: 'FILM', pot: 'POT', burn: 'BURN' }[e.k], tk = '$' + esc(e.symbol || '');
+      const ic = { bot: 'BOT', part: '0' + (e.part || ''), film: 'FILM', pot: 'POT', burn: 'BURN', duel: 'VS' }[e.k], tk = '$' + esc(e.symbol || '');
       const what = e.k === 'bot' ? `<b>Bot #${String(e.n).padStart(3, '0')} ${tk}</b> joined the pad<small>${S.CHASSIS[e.c].name} · ${S.WEAPONS[e.w].full} · ${ago(e.t)}</small>`
         : e.k === 'part' ? `<b>${tk}</b> posted ${esc(S.PARTS[e.part - 1].name)}: ${esc(e.item)}<small>$${num(e.usd)} · ${ago(e.t)}</small>`
         : e.k === 'film' ? `<b>${tk}</b> posted a film: ${esc(e.title || 'untitled')}<small>${ago(e.t)}</small>`
-        : e.k === 'pot' ? `<b>The pot bought ${tk}</b> for ${num(e.sol, 3)} SOL<small>Fight ${esc(e.f)} · ${ago(e.t)}</small>` : `<b>Burned ${tk}</b> bought with the pot<small>Fight ${esc(e.f)} · ${ago(e.t)}</small>`;
+        : e.k === 'duel' ? `<b>${tk}</b> challenged <b>$${esc(e.vsSymbol || '')}</b> to a battle<small>${ago(e.t)}</small>`
+        : e.k === 'pot' ? `<b>The pot bought ${tk}</b> for ${num(e.sol, 3)} SOL<small>Round #${esc(e.f)} · ${ago(e.t)}</small>` : `<b>Burned ${tk}</b> bought with the pot<small>Round #${esc(e.f)} · ${ago(e.t)}</small>`;
       li.innerHTML = `<span class="ic ${e.k}">${ic}</span><div>${what}</div><a class="tx" href="${solscan(e.sig, 'tx')}" target="_blank" rel="noopener">TX ↗</a>`; ol.prepend(li); });
     $('#regCount').textContent = r.feed.length + ' latest'; const T = r.totals; count($('#rgBots'), T.bots, 0); count($('#rgParts'), T.parts, 0); count($('#rgUsd'), T.usd, 0, '$'); count($('#rgCreators'), T.creators, 0);
     const mx = Math.max(1, ...r.bySlot.map(x => x.usd)); $('#rgSlots').innerHTML = r.bySlot.map(x => `<div><span>0${x.n} ${S.PARTS[x.n - 1].name}</span><i><s data-w="${x.usd / mx * 100}"></s></i><em>$${num(x.usd, 0)}</em></div>`).join('');
@@ -84,7 +87,9 @@
     const top = D.bots.slice().sort((p, q) => q.slots.length - p.slots.length || q.parts.length - p.parts.length).slice(0, 6); $('#rgTop').innerHTML = top.length ? top.map(b => `<li data-m="${b.mint}"><span>$${esc(b.symbol)} · ${esc(b.name)}</span><em>${b.slots.length}/6</em></li>`).join('') : '<li style="list-style:none;color:var(--mut)">No parts yet.</li>';
     $$('#rgTop li[data-m]').forEach(li => li.onclick = () => sheet(li.dataset.m)); }
   function count(el, v, d, pre) { const from = +el.dataset.v || 0; el.dataset.v = v; if (RM || from === v) { el.textContent = (pre || '') + num(v, d); return; } const t0 = performance.now(); (function f(now) { const k = Math.min(1, (now - t0) / 1000), e = 1 - Math.pow(1 - k, 3); el.textContent = (pre || '') + num(from + (v - from) * e, d); if (k < 1) requestAnimationFrame(f); })(t0); }
-  setInterval(() => { if (!document.hidden && inView('#register')) pollFeed(); }, 20000);
+  let feedAt = 0; const feedNow = () => { if (Date.now() - feedAt > 5000) { feedAt = Date.now(); pollFeed(); } };
+  setInterval(() => { if (!document.hidden && inView('#register')) feedNow(); }, 20000);
+  new IntersectionObserver(es => { if (es[0].isIntersecting) feedNow(); }).observe($('#register'));
 
   // ---------------------------------------------------------------- the curve
   const CP = () => { const c = D.cfg && D.cfg.curve; return c ? { vA: +c.vA / 1e6, vB: +c.vB / 1e9, sell: +c.sell / 1e6, supply: +c.supply / 1e6, raise: +c.raise / 1e9 } : { vA: 1073025605.596382, vB: 30.000852951, sell: 793.1e6, supply: 1e9, raise: 85 }; };
@@ -123,7 +128,7 @@
     job('bench', { roster: R, n: 200 }, m => { if (!m.final) { out.innerHTML = `${m.done} / ${m.n} fights · ${(m.ms / m.done).toFixed(2)} ms each`; return; }
       const tot = (m.outs.KO + m.outs.PIT + m.outs.COUNT) || 1, wmax = Math.max(...Object.values(m.byW));
       out.innerHTML = `<b>${m.n} fights in ${(m.ms / 1000).toFixed(2)} s</b> in a worker on this device · ${(m.ms / m.n).toFixed(2)} ms a fight · median ${Arena.fmt(m.median)} · judges ${m.judged}<div class="bars">` +
-        Object.entries(m.outs).map(([k, v]) => `<div><span>Out by ${k}</span><i><s style="width:${v / tot * 100}%"></s></i><span>${Math.round(v / tot * 100)}%</span></div>`).join('') +
+        Object.entries(m.outs).map(([k, v], i, all) => `<div><span>Out by ${k}</span><i><s style="width:${v / tot * 100}%"></s></i><span>${pcts(all.map(x => x[1]))[i]}%</span></div>`).join('') +
         Object.entries(m.byW).sort((p, q) => q[1] - p[1]).map(([k, v]) => `<div><span>Wins: ${k}</span><i><s style="width:${v / wmax * 100}%"></s></i><span>${v}</span></div>`).join('') + '</div>'; b.disabled = false; }); };
 
   // ---------------------------------------------------------------- arena: HP timeline, next KO, share card
@@ -155,12 +160,12 @@
     const bot = await img(BOT.side({ c: w.c, w: w.w }).replace('<svg ', '<svg width="560" height="560" ')), logo = await img(await (await fetch('/favicon.svg')).text());
     if (bot) c.drawImage(bot, 620, 40, 560, 560); if (logo) c.drawImage(logo, 64, 56, 52, 52);
     c.fillStyle = '#141414'; c.font = '600 20px Mono, monospace'; c.fillText('B A T T L Z', 130, 90);
-    c.fillStyle = '#FF4A26'; c.font = '600 18px Mono, monospace'; c.fillText((Z.A.mode === 'last' && $('#aTag').textContent === 'OFFICIAL' ? 'OFFICIAL FIGHT' : 'PRACTICE FIGHT') + ' · ' + (r.judged ? 'JUDGES’ DECISION' : 'LAST ONE STANDING'), 64, 180);
+    c.fillStyle = '#FF4A26'; c.font = '600 18px Mono, monospace'; const tg = $('#aTag').textContent; c.fillText((/^ROUND/.test(tg) ? tg : tg === 'BATTLE' ? 'BATTLE' : 'PRACTICE FIGHT') + ' · ' + (r.judged ? 'JUDGES’ DECISION' : ar.spec.bots.length === 2 ? 'WINNER' : 'LAST ONE STANDING'), 64, 180);
     c.fillStyle = '#141414'; c.font = '700 96px Inter, sans-serif'; c.fillText(lbl(w).slice(0, 11), 60, 280); c.font = '500 30px Inter, sans-serif'; c.fillStyle = '#3a3936'; c.fillText((w.name || '').slice(0, 28), 64, 326);
     c.font = '500 19px Mono, monospace'; c.fillText(`${ar.spec.bots.length} bots · won at ${Arena.fmt(r.seconds)} · ${S.WEAPONS[w.w] ? S.WEAPONS[w.w].full : ''}`, 64, 400);
     c.fillText('Seed ' + String(ar.spec.seed).slice(0, 26), 64, 436); c.fillText('Replay hash ' + r.hash, 64, 472);
     c.fillStyle = '#141414'; c.fillRect(64, 520, 470, 50); c.fillStyle = '#F1EDE3'; c.font = '600 18px Mono, monospace'; c.fillText('Every coin builds a fighting robot.', 82, 552);
-    const url = cv.toDataURL('image/png'), text = `${lbl(w)} was the last one standing on BATTLZ. ${ar.spec.bots.length} bots, ${Arena.fmt(r.seconds)}. Replay hash ${r.hash}.`;
+    const url = cv.toDataURL('image/png'), text = ar.spec.bots.length === 2 ? `${lbl(w)} won a battle on BATTLZ in ${Arena.fmt(r.seconds)}. Replay hash ${r.hash}.` : `${lbl(w)} was the last one standing on BATTLZ. ${ar.spec.bots.length} bots, ${Arena.fmt(r.seconds)}. Replay hash ${r.hash}.`;
     $('#botSheet').innerHTML = `<div class="share"><h3 style="margin-bottom:12px">Share this fight</h3><img src="${url}" alt="Share card" style="width:100%;border:1.5px solid #141414;border-radius:6px"><div class="cta" style="margin-top:14px"><a class="btn red" download="battlz-${esc((w.symbol || 'fight').toLowerCase())}.png" href="${url}">Download the card</a><a class="btn ghost" target="_blank" rel="noopener" href="https://x.com/intent/post?text=${encodeURIComponent(text + ' ' + location.origin)}">Post on X</a></div></div>`; Z.openModal('#botModal'); }
 
   // ---------------------------------------------------------------- launch: test the build against the card
@@ -169,27 +174,27 @@
     const me = { id: 'your-build', name: $('#lName').value.trim() || 'Your bot', symbol: ($('#lSym').value || 'YOU').toUpperCase(), c, w, k, parts: [], sol: buy };
     const R = roster().slice(0, S.HEAT - 1).concat([me]); stop(PV); $('#pvTestOut').textContent = 'Running 300 practice fights…';
     PV = job('forecast', { roster: R, n: 300, seed: 'buildtest-' + c + w + k }, m => { const done = Math.max(1, m.done), wn = (m.wins[me.id] || 0) / done, pl = m.place[me.id] / done, best = R.reduce((a, b) => (m.wins[b.id] || 0) > (m.wins[a.id] || 0) ? b : a, R[0]);
-      $('#pvTestOut').innerHTML = `<div class="wbar"><i><s style="width:${Math.min(100, wn * 400)}%"></s></i><b>${pct(wn)}</b></div>${m.done} fights against ${R.length - 1} bots as a ${S.CLASSES[k].name.toLowerCase()} with no parts: wins ${pct(wn)}, average place ${pl.toFixed(1)} of ${R.length}. Favorite: ${esc(lbl(best))} at ${pct((m.wins[best.id] || 0) / done)}.${m.final ? ' Buys and parts change this before Friday.' : ''}`; }); };
+      $('#pvTestOut').innerHTML = `<div class="wbar"><i><s style="width:${Math.min(100, wn * 400)}%"></s></i><b>${pct(wn)}</b></div>${m.done} fights against ${R.length - 1} bots as a ${S.CLASSES[k].name.toLowerCase()} with no parts: wins ${pct(wn)}, average place ${pl.toFixed(1)} of ${R.length}. Favorite: ${esc(lbl(best))} at ${pct((m.wins[best.id] || 0) / done)}.${m.final ? ' Buys and parts change this before the next round.' : ''}`; }); };
 
   // ---------------------------------------------------------------- the bot page: overview, trading, build sheet, duel
   const sheet = mint => { const b = D.bots.find(x => x.mint === mint); if (!b) return; const st = S.stats({ c: b.c, w: b.w, k: b.k, parts: b.slots });
     $('#botSheet').innerHTML = `<div class="bp"><div class="sheet-top"><div class="art anim">${BOT.side({ c: b.c, w: b.w })}</div><div><span class="lbl">Bot #${String(b.n).padStart(3, '0')} · ${S.CLASSES[b.k].name} · ${b.slots.length}/6 parts</span><h3>${esc(b.name)}</h3><span class="tk">$${esc(b.symbol)}</span>
       <div class="pv-spec" style="padding:12px 0 0">${Z.bars(st)}</div>
-      <div class="links2"><a href="https://raydium.io/launchpad/token/?mint=${b.mint}" target="_blank" rel="noopener">Raydium ↗</a><a href="https://dexscreener.com/solana/${b.mint}" target="_blank" rel="noopener">Chart ↗</a><a href="${solscan(b.mint, 'token')}" target="_blank" rel="noopener">Solscan ↗</a>${b.x ? `<a href="https://x.com/${esc(b.x)}" target="_blank" rel="noopener">X ↗</a>` : ''}</div></div></div>
-      <div class="bp-tabs"><button class="on" data-t="ov">Curve</button><button data-t="tr">${b.graduated ? 'Trade' : 'Buy / sell'}</button><button data-t="bs">Build sheet</button><button data-t="du">Duel</button></div><div id="bpBody"></div></div>`;
+      <div class="links2"><a href="https://raydium.io/launchpad/token/?mint=${b.mint}" target="_blank" rel="noopener">Raydium ↗</a><a href="https://dexscreener.com/solana/${b.mint}" target="_blank" rel="noopener">Chart ↗</a><a href="${solscan(b.mint, 'token')}" target="_blank" rel="noopener">Solscan ↗</a>${b.x ? `<a href="https://x.com/${esc(b.x)}" target="_blank" rel="noopener">X ↗</a>` : ''}</div><button class="btn red sm" style="margin-top:14px" data-challenge="${b.mint}">Challenge $${esc(b.symbol)} to a battle</button></div></div>
+      <div class="bp-tabs"><button class="on" data-t="ov">Curve</button><button data-t="tr">${b.graduated ? 'Trade' : 'Buy / sell'}</button><button data-t="bs">Build sheet</button><button data-t="du">Odds</button></div><div id="bpBody"></div></div>`;
     const tabs = { ov: () => overview(b), tr: () => trade(b), bs: () => build(b), du: () => duel(b) };
     $$('.bp-tabs button').forEach(t => t.onclick = () => { $$('.bp-tabs button').forEach(x => x.classList.toggle('on', x === t)); tabs[t.dataset.t](); }); overview(b); Z.openModal('#botModal'); };
   window.BZX = { sheet };
   function overview(b) { const P = CP(), x = b.graduated ? 85 : b.inCurve, k = b.k, next = k < 5 ? (k < 4 ? S.CLASSES[k + 1].min : 85) : null;
     $('#bpBody').innerHTML = `<svg class="mini-curve" id="bpCurve"></svg><div class="lastcard" style="margin-top:12px"><div><span class="lbl">SOL in curve</span><b>${b.graduated ? 'Graduated' : num(b.inCurve, 3)}</b></div><div><span class="lbl">Market cap</span><b>${b.mcapUsd ? '$' + num(b.mcapUsd, 0) : num(b.mcapSol, 1) + ' SOL'}</b></div><div><span class="lbl">To graduation</span><b>${b.graduated ? 'Done' : num(85 - b.inCurve, 2) + ' SOL'}</b></div><div><span class="lbl">Next class</span><b>${next == null ? 'Top class' : S.CLASSES[k + 1].name.replace('WEIGHT', '') + ' at ' + next + ' SOL'}</b></div></div>
-      <p class="note" style="margin-top:10px">Its class on Friday is set by the SOL in this curve at the fight block. ${next != null && !b.graduated ? `${num(next - b.inCurve, 2)} more SOL in the curve moves it up a class.` : ''}</p>`;
+      <p class="note" style="margin-top:10px">Its class in a round or a battle is set by the SOL in this curve at that block. ${next != null && !b.graduated ? `${num(next - b.inCurve, 2)} more SOL in the curve moves it up a class.` : ''}</p>`;
     curveSvg($('#bpCurve'), x, { w: 820, h: 300, dots: [] }); }
   function build(b) { $('#bpBody').innerHTML = `<div class="plist">${S.PARTS.map(p => { const r = b.parts.filter(x => x.n === p.n); return `<div><span class="pn">0${p.n}</span><div><b>${p.name}</b>${r.length ? r.map(x => `<small>${esc(x.item)} · $${num(x.usd)} · <a href="${esc(x.url)}" target="_blank" rel="noopener nofollow">store</a>${x.proof ? ` · <a href="${esc(x.proof)}" target="_blank" rel="noopener nofollow">receipt</a>` : ''} · <a href="${solscan(x.sig, 'tx')}" target="_blank" rel="noopener">tx</a></small>`).join('') : `<small>${esc(p.what)} · ${esc(p.effect)}</small>`}</div><span class="lbl">${r.length ? '✓ posted' : 'open'}</span></div>`; }).join('')}</div>
     ${b.films.length ? `<div class="plist" style="margin-top:12px">${b.films.map(f => `<div><span class="pn">▶</span><div><b>${esc(f.title || 'Film')}</b><small>${ago(f.t)}</small></div><a href="${esc(f.url)}" target="_blank" rel="noopener nofollow">watch ↗</a></div>`).join('')}</div>` : ''}
     <p class="note" style="margin-top:12px">Creator <a class="r" href="${solscan(b.creator)}" target="_blank" rel="noopener">${short(b.creator)}</a> · registered <a class="r" href="${solscan(b.reg.sig, 'tx')}" target="_blank" rel="noopener">${ago(b.reg.t)}</a></p>`; }
   function duel(b) { const R = roster(); $('#bpBody').innerHTML = `<div class="row2"><select id="bdO">${R.filter(x => x.id !== b.mint).map(x => `<option value="${x.id}">${esc(lbl(x))} · ${S.CLASSES[x.k].name.replace('WEIGHT', '')}</option>`).join('')}</select><button class="btn ink" id="bdGo">Run 400 duels</button></div><div class="duel"><div class="dbar"><i id="bdA"></i><i id="bdB"></i></div><p id="bdT">One against one, 400 seeds, the same engine as Friday.</p></div>`;
     $('#bdGo').onclick = () => { const a = R.find(x => x.id === b.mint), o = R.find(x => x.id === $('#bdO').value); if (!a || !o) return; $('#bdGo').disabled = true;
-      job('duel', { a, b: o, n: 400 }, m => { const t = Math.max(1, m.wa + m.wb); $('#bdA').style.width = (m.wa / t * 100) + '%'; $('#bdB').style.width = (m.wb / t * 100) + '%'; $('#bdT').innerHTML = `<b class="r">${esc(lbl(a))} ${pct(m.wa / m.done, 0)}</b> · ${esc(lbl(o))} ${pct(m.wb / m.done, 0)} · ${m.done} duels · avg ${Arena.fmt(m.avgSecs)}`; if (m.final) $('#bdGo').disabled = false; }); }; }
+      job('duel', { a, b: o, n: 400 }, m => { const t = Math.max(1, m.wa + m.wb); $('#bdA').style.width = (m.wa / t * 100) + '%'; $('#bdB').style.width = (m.wb / t * 100) + '%'; const pa = Math.round(m.wa / m.done * 100), pb = m.wa + m.wb >= m.done ? 100 - pa : Math.round(m.wb / m.done * 100); $('#bdT').innerHTML = `<b class="r">${esc(lbl(a))} ${pa}%</b> · ${esc(lbl(o))} ${pb}% · ${m.done} duels · avg ${Arena.fmt(m.avgSecs)}`; if (m.final) $('#bdGo').disabled = false; }); }; }
   function trade(b) {
     if (b.graduated) { $('#bpBody').innerHTML = `<p>$${esc(b.symbol)} graduated: it trades in a Raydium CPMM pool now. Its creator still earns from every trade there.</p><div class="cta"><a class="btn red" href="https://raydium.io/swap/?inputMint=sol&outputMint=${b.mint}" target="_blank" rel="noopener">Trade on Raydium ↗</a><a class="btn ghost" href="https://jup.ag/tokens/${b.mint}" target="_blank" rel="noopener">Jupiter ↗</a></div>`; return; }
     const T = { side: 'buy' };
@@ -205,7 +210,7 @@
     let qt = 0; const qte = () => { clearTimeout(qt); qt = setTimeout(async () => { const inp = $('#trAmt'), Q = $('#trQ'); if (!inp || !Q) return; const v = +inp.value; if (!(v > 0)) return;
       try { const r = await api('quote', `&m=${b.mint}&side=${T.side}&amt=${v}`), k0 = S.classFor(b.inCurve, false), k1 = S.classFor(r.rBafter, r.rBafter >= 85);
         Q.innerHTML = `<span class="lbl">Quote from the curve</span>` + (T.side === 'buy' ? `<div class="kv"><span>You get</span><b>${num(r.out, 0)} $${esc(b.symbol)}</b></div><div class="kv"><span>You pay</span><b>${num(r.inSol, 4)} SOL</b></div>` : `<div class="kv"><span>You get</span><b>${num(r.outSol, 4)} SOL</b></div>`) +
-          `<div class="kv"><span>To the creator</span><b>${num(r.fee.creator, 5)} SOL</b></div><div class="kv"><span>To the Friday pot</span><b>${num(r.fee.pot, 5)} SOL</b></div><div class="kv"><span>Raydium protocol</span><b>${num(r.fee.protocol, 5)} SOL</b></div><div class="kv"><span>Price impact</span><b>${pct(Math.abs(r.impact), 2)}</b></div>` +
+          `<div class="kv"><span>To the creator</span><b>${num(r.fee.creator, 5)} SOL</b></div><div class="kv"><span>To the pot</span><b>${num(r.fee.pot, 5)} SOL</b></div><div class="kv"><span>Raydium protocol</span><b>${num(r.fee.protocol, 5)} SOL</b></div><div class="kv"><span>Price impact</span><b>${pct(Math.abs(r.impact), 2)}</b></div>` +
           `<div class="cls-move">${k1 !== k0 ? `This ${T.side} moves $${esc(b.symbol)} from ${S.CLASSES[k0].name.replace('WEIGHT', '')} to ${S.CLASSES[k1].name.replace('WEIGHT', '')}.` : `Class after: ${S.CLASSES[k1].name.replace('WEIGHT', '')} (${num(r.rBafter, 2)} SOL in the curve).`}</div>${r.capped ? '<p class="note">That fills the curve: the rest stays in your wallet.</p>' : ''}`;
       } catch (e) { Q.innerHTML = `<span class="lbl">Quote</span><p class="lmsg err">${esc(e.message)}</p>`; } }, 260); };
     $('#trAmt').oninput = qte; quick();
@@ -221,19 +226,20 @@
     ['arena', 'Hammer', 'An arm that swings down onto the other bot, usually on the top armor, where most bots are thinnest.'], ['arena', 'Wedge', 'A low ramp that slides under the other bot and takes its grip away so it can be pushed.'],
     ['arena', 'Lifter', 'An arm that lifts the other bot to tip it over or carry it toward a hazard.'], ['arena', 'Crusher', 'A jaw that grips the other bot and pierces it with force.'],
     ['arena', 'Control bot', 'A bot built to push, lift and steer its opponent into hazards instead of breaking it.'], ['arena', 'Immobilized', 'Unable to move under its own power. In real robot combat that is how a bot loses.'],
+    ['arena', 'Round', 'A royale of every bot on the pad, every 10 minutes, seeded by the first block at or after it starts.'], ['arena', 'Battle', 'One bot against another, started by a creator’s challenge. The block that records the challenge seeds it.'],
     ['arena', 'Count out', 'A countdown for a bot that cannot move. In BATTLZ: 10 seconds on its back without a way up.'], ['arena', 'Judges’ decision', 'The result when time runs out with more than one bot moving. BattleBots judges score damage (5), aggression (3) and control (3).'],
     ['arena', 'The pit', 'A hole in the arena floor. Robot Wars had the Pit of Oblivion; the BATTLZ pit opens at 0:45.'], ['arena', 'Kill saws', 'Spinning blades set into the arena. BATTLZ has four in its walls, a quarter turn apart.'],
     ['build', 'Srimech', 'Self-righting mechanism: how a bot gets back on its wheels after a flip.'], ['build', 'Invertible', 'A bot that drives the same way up or upside down, so a flip does not stop it.'],
     ['build', 'Weapon lock', 'A pin or bar that keeps the weapon from moving whenever the bot is outside the arena.'], ['build', 'Failsafe', 'The bot stops by itself when it loses the radio signal.'],
     ['build', 'LiPo', 'Lithium polymer battery, the usual power source. Charge it in a fire-safe bag and never leave it unattended.'], ['build', 'ESC', 'Electronic speed controller: turns radio commands into motor power.'],
     ['build', 'Brushless motor', 'A light, powerful motor used for drives and weapons in small bots.'], ['build', 'UHMW', 'Ultra-high-molecular-weight polyethylene: a tough plastic used for armor and frames.'],
-    ['build', 'Beetleweight', 'The 3 lb (1.36 kg) class, and the most common first real bot. NHRL runs it next to 12 lb and 30 lb.'], ['build', 'Weight class', 'The limit a bot fights under. In BATTLZ it comes from the SOL in the coin’s curve at the fight block.'],
+    ['build', 'Beetleweight', 'The 3 lb (1.36 kg) class, and the most common first real bot. NHRL runs it next to 12 lb and 30 lb.'], ['build', 'Weight class', 'The limit a bot fights under. In BATTLZ it comes from the SOL in the coin’s curve at the round’s or battle’s block.'],
     ['chain', 'Bonding curve', 'A price rule: the coin gets more expensive as SOL comes in. LaunchLab uses constant product on virtual reserves.'], ['chain', 'Virtual reserves', 'Starting amounts in the curve math (about 1.073B tokens and 30 SOL here) that set where the price starts.'],
     ['chain', 'Graduation', 'At 85 SOL raised the coin leaves the curve and starts trading in a Raydium CPMM pool.'], ['chain', 'LaunchLab', 'Raydium’s launchpad program. Every launchpad on it is a platform config, and BATTLZ is one.'],
     ['chain', 'Platform config', 'The on-chain account that sets a launchpad’s name, fees and what happens to the LP at graduation.'], ['chain', 'Creator fee', 'The share of each curve trade that goes to the coin’s creator, claimable in SOL from a fee vault.'],
-    ['chain', 'Platform fee', 'The pad’s share of each curve trade. On BATTLZ it is the Friday pot, which buys the winner.'], ['chain', 'CPMM', 'Raydium’s constant product pool, where graduated coins trade.'],
+    ['chain', 'Platform fee', 'The pad’s share of each curve trade. On BATTLZ it is the pot, which buys round winners.'], ['chain', 'CPMM', 'Raydium’s constant product pool, where graduated coins trade.'],
     ['chain', 'Fee key', 'An NFT that collects the trading fees on LP that is locked instead of burned.'], ['chain', 'Memo', 'A short text written into a Solana transaction. The BATTLZ register is made of them.'],
-    ['chain', 'Register tag', 'An address with no private key. Every BATTLZ memo sends 0 lamports to it, so one lookup lists them all.'], ['chain', 'Block hash', 'The fingerprint of a Solana block. Friday’s seed is the hash of the first block at or after 20:00 UTC.'],
+    ['chain', 'Register tag', 'An address with no private key. Every BATTLZ memo sends 0 lamports to it, so one lookup lists them all.'], ['chain', 'Block hash', 'The fingerprint of a Solana block. A round’s seed is the hash of the first block at or after it starts; a battle’s, the block that recorded the challenge.'],
     ['chain', 'Slot', 'Solana’s unit of time, about 400 ms, in which one block can be produced.'], ['chain', 'Replay hash', 'An FNV-1a hash of a fight’s end state. The same replay hash means the same fight.'],
     ['chain', 'SHA-256', 'A file fingerprint. The engine sheet compares the hash of sim.js in your browser with the one on the server.']];
   function glossary(g) { $('#glGrid').innerHTML = GL.filter(x => g === 'all' || x[0] === g).map((x, i) => `<article class="gt rv"><b>${esc(x[1])}<span>${x[0]}</span></b><p>${esc(x[2])}</p></article>`).join(''); Z.watch($('#glGrid')); }
@@ -254,12 +260,83 @@
     const y = scrollY; if (y < h * 1.2) { $('.hero-copy').style.transform = `translateY(${(y * 0.12).toFixed(1)}px)`; $('.hero-arena').style.transform = `translateY(${(y * -0.05).toFixed(1)}px)`; } }); };
   addEventListener('scroll', onScroll, { passive: true }); onScroll();
   new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { o.disconnect(); if (Z.A.mode === 'last' && !Z.ar.playing && !$('#aEmpty').classList.contains('on')) Z.ar.play(); } }, { threshold: 0.35 }).observe($('#arenaCv'));
-  // the seed preview: the latest block hash, run through the same generator and the same spawn shuffle as Friday
+  // the seed preview: the latest block hash, run through the same generator and the same spawn shuffle as a round
   setInterval(() => { if (!CH.hash || document.hidden || !inView('#engine')) return; const r = S.rng(CH.hash), draws = Array.from({ length: 5 }, () => r().toFixed(4)).join(' '), R = roster(), f = new S.Fight({ seed: CH.hash, bots: R });
     $('#seedPrev').innerHTML = `${esc(CH.hash.slice(0, 22))}…<br>draws ${draws}<br>spawn order ${f.b.slice(0, 6).map(b => esc(lbl(R.find(x => x.id === b.id) || b.sp))).join(' → ')} …`; }, 1500);
 
+  // ---------------------------------------------------------------- battles: a creator challenges another bot, the block that records it seeds the fight
+  const BT = { odds: 0, res: new Map(), rows: [], t: 0 };
+  const symOf = m => { const b = D.bots.find(x => x.mint === m); return b ? '$' + b.symbol : short(m); };
+  function btFill() {
+    const sel = $('#btMine'), vs = $('#btVs'), go = $('#btGo'), keepA = sel.value, keepB = vs.value, mine = Z.W.pk ? D.bots.filter(b => b.creator === Z.W.pk) : [];
+    if (!Z.W.pk) { sel.innerHTML = '<option value="">Connect your creator wallet</option>'; sel.disabled = true; go.dataset.mode = 'connect'; go.textContent = 'Connect wallet'; }
+    else if (!mine.length) { sel.innerHTML = '<option value="">No bots launched from this wallet</option>'; sel.disabled = true; go.dataset.mode = 'launch'; go.textContent = 'Launch a bot first'; }
+    else { sel.disabled = false; sel.innerHTML = mine.map(b => `<option value="${b.mint}">$${esc(b.symbol)} · ${esc(b.name)}</option>`).join(''); if (keepA && mine.some(b => b.mint === keepA)) sel.value = keepA; go.dataset.mode = 'go'; }
+    $('#btWho').textContent = Z.W.pk ? short(Z.W.pk) : '';
+    const others = D.bots.filter(b => b.mint !== sel.value);
+    vs.innerHTML = others.length ? others.map(b => `<option value="${b.mint}">$${esc(b.symbol)} · ${S.CLASSES[b.k].name.replace('WEIGHT', '')}</option>`).join('') : '<option value="">No other bots yet</option>'; vs.disabled = !others.length;
+    if (keepB && others.some(b => b.mint === keepB)) vs.value = keepB;
+    if (go.dataset.mode === 'go') go.textContent = vs.value ? 'Challenge ' + symOf(vs.value) : 'No bot to fight yet';
+    go.disabled = go.dataset.mode === 'go' && !vs.value; btOdds();
+  }
+  function btTape() { // the two bots side by side, as they stand now
+    const A = D.bots.find(b => b.mint === $('#btMine').value), B = D.bots.find(b => b.mint === $('#btVs').value), el = $('#btTape');
+    $('#btTapeH').textContent = B ? 'Tale of the tape' : 'How a battle settles';
+    if (!B) { $('#btTapeTag').textContent = ''; el.innerHTML = `<ol class="bt-steps"><li><b>01</b><span>The wallet that launched your bot signs the challenge, a memo on Solana.</span></li><li><b>02</b><span>The hash of the block that records it is the seed. Both bots weigh in at that block.</span></li><li><b>03</b><span>Anyone can replay it: the same seed in the same engine gives the same hash.</span></li></ol>`; return; }
+    const wt = b => b.graduated ? 'Graduated' : num(b.inCurve, 1) + ' SOL', sz = b => b.graduated ? 1e9 : b.inCurve, pts = b => b.slots.length;
+    const side = (b, r) => b ? `<div class="tb${r ? ' rt' : ''}"><div class="art">${BOT.side({ c: b.c, w: b.w })}</div><div><b>$${esc(b.symbol)}</b><small>${esc(b.name)}</small></div></div>` : `<div class="tb"><div class="art">?</div><div><b>Your bot</b><small>${Z.W.pk ? 'none from this wallet' : 'connect to pick'}</small></div></div>`;
+    const row = (k, fa, fb, ca, cb) => `<span class="va${ca ? ' up' : ''}">${A ? fa : '—'}</span><span class="k">${k}</span><span class="vb${cb ? ' up' : ''}">${fb}</span>`;
+    const heavier = A && sz(A) !== sz(B) ? (sz(A) > sz(B) ? 'a' : 'b') : '', more = A && pts(A) !== pts(B) ? (pts(A) > pts(B) ? 'a' : 'b') : '';
+    $('#btTapeTag').textContent = A ? S.CLASSES[A.k].name.replace('WEIGHT', '') + ' vs ' + S.CLASSES[B.k].name.replace('WEIGHT', '') : '';
+    el.innerHTML = `<div class="tot">${side(A)}<span class="vsb">VS</span>${side(B, 1)}` +
+      row('Weight', A && wt(A), wt(B), heavier === 'a', heavier === 'b') + row('Class', A && esc(S.CLASSES[A.k].name.replace('WEIGHT', '')), esc(S.CLASSES[B.k].name.replace('WEIGHT', ''))) +
+      row('Weapon', A && esc(S.WEAPONS[A.w].name), esc(S.WEAPONS[B.w].name)) + row('Chassis', A && esc(S.CHASSIS[A.c].name), esc(S.CHASSIS[B.c].name)) +
+      row('Parts', A && pts(A) + ' / 6', pts(B) + ' / 6', more === 'a', more === 'b') + `</div>`;
+  }
+  function btOdds() { // practice odds for the pair: 400 duels on other seeds, same engine
+    btTape();
+    clearTimeout(BT.t); stop(BT.odds); const R = roster(), a = R.find(x => x.id === $('#btMine').value), b = R.find(x => x.id === $('#btVs').value);
+    $('#btOdds').classList.toggle('hide', D.bots.length < 2); // the list below already says battles open with two bots
+    if (!a || !b) { $('#btOddsTxt').textContent = D.bots.length < 2 ? 'Battles open once two bots are on the pad.' : 'Pick your bot and an opponent to see the odds.'; $('#btBarA').style.width = '50%'; $('#btBarB').style.width = '50%'; return; }
+    $('#btOddsTxt').textContent = 'Running practice duels…';
+    BT.t = setTimeout(() => { BT.odds = job('duel', { a, b, n: 400 }, m => { const t = Math.max(1, m.wa + m.wb); $('#btBarA').style.width = (m.wa / t * 100) + '%'; $('#btBarB').style.width = (m.wb / t * 100) + '%';
+      const pa = Math.round(m.wa / Math.max(1, m.done) * 100), pb = m.wa + m.wb >= m.done ? 100 - pa : Math.round(m.wb / Math.max(1, m.done) * 100);
+      $('#btOddsTxt').innerHTML = `Practice odds, ${m.done} seeds: <b class="r">${esc(lbl(a))} ${pa}%</b> · ${esc(lbl(b))} ${pb}%. The real battle gets one seed: the block.`; }); }, 250);
+  }
+  $('#btMine').onchange = btFill; $('#btVs').onchange = btOdds;
+  $('#btGo').onclick = async () => { const go = $('#btGo'), msg = $('#btMsg'), say = (t, e) => { msg.innerHTML = t; msg.classList.toggle('err', !!e); };
+    if (go.dataset.mode === 'connect') { await Z.pickWallet(); btFill(); return; }
+    if (go.dataset.mode === 'launch') { $('#launch').scrollIntoView({ behavior: RM ? 'auto' : 'smooth' }); return; }
+    const mint = $('#btMine').value, vs = $('#btVs').value; if (!mint || !vs) return say('Pick your bot and an opponent.', 1);
+    go.disabled = true; try {
+      say('Building the challenge…'); const r = await api('battle', '', { wallet: Z.W.pk, mint, vs });
+      const [sig] = await Z.signSend([r.tx], t => say(esc(t))); say(`Challenge recorded (<a href="${solscan(sig, 'tx')}" target="_blank" rel="noopener">tx</a>). Waiting for its block to finalize…`);
+      let R = null; for (let k = 0; k < 40 && !R; k++) { try { R = await api('battle', '&s=' + sig); } catch (e) { if (!/finaliz|on-chain|register/i.test(e.message)) throw e; await new Promise(o => setTimeout(o, 2500)); } }
+      if (!R) throw new Error('The block is taking long to finalize. The battle will show up in the list.');
+      BT.res.set(sig, R); say(`${R.result.winner === R.a.id ? 'You won' : 'You lost'}: ${esc(symOf(R.a.id))} vs ${esc(symOf(R.b.id))}, ${Arena.fmt(R.result.seconds)}. <a href="${solscan(sig, 'tx')}" target="_blank" rel="noopener">tx</a>`);
+      loadBattle(R); btList(true); feedAt = 0;
+    } catch (e) { say(esc(e.message || String(e)), 1); } finally { go.disabled = false; } };
+  function loadBattle(R) { // into the arena above: both bots as they stood just before the block
+    const a = { ...R.a, color: BOT.colorOf(R.a.id) }, b = { ...R.b, color: BOT.colorOf(R.b.id) }, w = R.result.winner === R.a.id ? R.a : R.b;
+    Z.A.mode = 'battle'; $$('.tab').forEach(x => x.classList.remove('on')); ['#paneLast', '#panePractice', '#paneVerify'].forEach(x => $(x).classList.add('hide')); $('#heatBar').innerHTML = '';
+    Z.loadFight({ seed: R.seed, bots: [a, b] }, 'BATTLE', [['Challenger', `$${esc(R.a.symbol)} · ${esc(R.a.cls.replace('WEIGHT', ''))}`], ['Opponent', `$${esc(R.b.symbol)} · ${esc(R.b.cls.replace('WEIGHT', ''))}`],
+      ['Block', `<a href="${solscan(R.slot, 'block')}" target="_blank" rel="noopener">#${num(R.slot, 0)}</a>`], ['Challenge', `<a href="${solscan(R.sig, 'tx')}" target="_blank" rel="noopener">${esc(short(R.sig))}</a>`], ['Winner', '$' + esc(w.symbol)], ['Replay hash', esc(R.result.hash)]], 'Battle');
+    Z.A.battle = R; $('#arena').scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' }); if (!RM) Z.ar.play(); else Z.ar.seek(99999);
+  }
+  async function btList(fresh) { let r; try { r = await api('battles', fresh ? '&t=' + Date.now() : ''); } catch (e) { return; }
+    const ol = $('#btList'); BT.rows = r.battles.slice(0, 10); $('#btCount').textContent = r.total ? r.total + (r.total === 1 ? ' battle' : ' battles') : '';
+    if (!BT.rows.length) { ol.innerHTML = `<li class="re-empty">${D.bots.length < 2 ? 'Battles open once two bots are on the pad.' : 'No battles yet. The first challenge shows up here.'}</li>`; return; }
+    ol.innerHTML = BT.rows.map(d => `<li class="btr" data-s="${d.sig}"><div><b>$${esc(d.aSym)}</b> <span class="vs">vs</span> <b>$${esc(d.bSym)}</b><small>${ago(d.t)}</small></div><span class="out">…</span><button class="ib wide" data-watch="${d.sig}">Watch</button></li>`).join('');
+    for (const d of BT.rows) { let R = BT.res.get(d.sig); if (!R) { try { R = await api('battle', '&s=' + d.sig); BT.res.set(d.sig, R); } catch (e) { const li = $(`.btr[data-s="${d.sig}"] .out`, ol); if (li) li.textContent = /finaliz/i.test(e.message) ? 'finalizing' : '—'; continue; } }
+      const li = $(`.btr[data-s="${d.sig}"] .out`, ol); if (li) { const w = R.result.winner === R.a.id ? R.a : R.b; li.innerHTML = `<b class="r">$${esc(w.symbol)}</b> won · ${Arena.fmt(R.result.seconds)}`; } }
+  }
+  $('#btList').addEventListener('click', e => { const b = e.target.closest('[data-watch]'); if (!b) return; const R = BT.res.get(b.dataset.watch); if (R) loadBattle(R); else toast('That battle is still finalizing.'); });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-challenge]'); if (!b) return; Z.closeModal($('#botModal')); const m = b.dataset.challenge; btFill(); const vs = $('#btVs');
+    if ([...vs.options].some(o => o.value === m)) { vs.value = m; btOdds(); $('#btGo').textContent = $('#btGo').dataset.mode === 'go' ? 'Challenge ' + symOf(m) : $('#btGo').textContent; } $('#battles').scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' }); });
+  setInterval(() => { if (!document.hidden && inView('#battles')) btList(); }, 20000);
+
   // ---------------------------------------------------------------- data hooks
-  function onData() { fillSelects(); curveRead(); donut(); hashCheck(); pollFeed(); }
-  document.addEventListener('bz:data', onData); document.addEventListener('bz:bots', () => { fillSelects(); if (inView('#fees')) curveRead(); });
-  curveRead(); donut(); fillSelects(); hashCheck();
+  function onData() { fillSelects(); curveRead(); donut(); hashCheck(); pollFeed(); btFill(); btList(); }
+  document.addEventListener('bz:data', onData); document.addEventListener('bz:bots', () => { fillSelects(); btFill(); if (inView('#fees')) curveRead(); }); document.addEventListener('bz:wallet', btFill);
+  curveRead(); donut(); fillSelects(); hashCheck(); btFill();
 })();
