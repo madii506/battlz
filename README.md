@@ -1,7 +1,7 @@
 # BATTLZ
 
-Every coin builds a fighting robot. A launchpad on Solana (pump.fun): each coin's creator fees pay for its real
-robot, part by part, with every receipt on-chain. The $BATTLZ coin's own creator fees fill the pot that buys round winners. A new round starts every 10 minutes: all bots fight in a deterministic
+Every coin builds a fighting robot. A launchpad on Solana (Raydium LaunchLab): each coin's creator fees pay for its real
+robot, part by part, with every receipt on-chain. A new round starts every 10 minutes: all bots fight in a deterministic
 arena seeded by a Solana block hash, last one standing wins, and the pot buys the winner. Between rounds, any creator can
 challenge any other bot to a battle; the block that records the challenge seeds it.
 
