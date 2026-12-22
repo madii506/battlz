@@ -221,7 +221,7 @@
     const wins = D.fights.filter(f => f.winner === mint).length;
     $('#botSheet').innerHTML = `<div class="sheet-top"><div class="art">${wpnMark(BOT.side({ c: b.c, w: b.w }), b.w)}</div><div><span class="lbl">Bot #${String(b.n).padStart(3, '0')} · ${S.CLASSES[b.k].name}</span><h3>${esc(b.name)}</h3><span class="tk">$${esc(b.symbol)}</span>
       <div class="pv-spec" style="padding:12px 0 0">${bars(st)}</div>
-      <div class="links2"><a href="https://pump.fun/coin/${b.mint}" target="_blank" rel="noopener">pump.fun ↗</a><a href="https://dexscreener.com/solana/${b.mint}" target="_blank" rel="noopener">Chart ↗</a><a href="${solscan(b.mint, 'token')}" target="_blank" rel="noopener">Solscan ↗</a>${b.x ? `<a href="https://x.com/${esc(b.x)}" target="_blank" rel="noopener">X ↗</a>` : ''}</div></div></div>
+      <div class="links2"><a href="https://raydium.io/launchpad/token/?mint=${b.mint}" target="_blank" rel="noopener">Raydium ↗</a><a href="https://dexscreener.com/solana/${b.mint}" target="_blank" rel="noopener">Chart ↗</a><a href="${solscan(b.mint, 'token')}" target="_blank" rel="noopener">Solscan ↗</a>${b.x ? `<a href="https://x.com/${esc(b.x)}" target="_blank" rel="noopener">X ↗</a>` : ''}</div></div></div>
       <div class="lastcard" style="margin-top:16px"><div><span class="lbl">Drive</span><b>${S.CHASSIS[b.c].full}</b></div><div><span class="lbl">Weapon</span><b>${S.WEAPONS[b.w].full}</b></div><div><span class="lbl">SOL in curve</span><b>${b.graduated ? 'Graduated' : num(b.inCurve, 3)}</b></div><div><span class="lbl">Official wins</span><b>${wins}</b></div></div>
       <h3 style="margin-top:20px;font-size:19px">Build sheet · ${b.slots.length}/6 parts</h3><div class="plist">${S.PARTS.map(p => { const r = b.parts.filter(x => x.n === p.n); return `<div><span class="pn">0${p.n}</span><div><b>${p.name}</b>${r.length ? r.map(x => `<small>${esc(x.item)} · $${num(x.usd)} · <a href="${esc(x.url)}" target="_blank" rel="noopener nofollow">store</a>${x.proof ? ` · <a href="${esc(x.proof)}" target="_blank" rel="noopener nofollow">receipt</a>` : ''} · <a href="${solscan(x.sig, 'tx')}" target="_blank" rel="noopener">tx</a></small>`).join('') : `<small>${esc(p.what)}</small>`}</div><span class="lbl">${r.length ? '✓ posted' : 'open'}</span></div>`; }).join('')}</div>
       ${b.films.length ? `<h3 style="margin-top:20px;font-size:19px">Films</h3><div class="plist">${b.films.map(f => `<div><span class="pn">▶</span><div><b>${esc(f.title || 'Film')}</b><small>${new Date(f.t * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</small></div><a href="${esc(f.url)}" target="_blank" rel="noopener nofollow">watch ↗</a></div>`).join('')}</div>` : ''}
@@ -258,7 +258,7 @@
     if (name.length < 2) return say('Give your bot a name.', 1); if (!/^[A-Z0-9]{2,10}$/.test(symbol)) return say('Ticker: 2 to 10 letters or numbers.', 1);
     if (!W.pk) { await pickWallet(); if (!W.pk) return say('Connect a wallet to launch.', 1); }
     go.disabled = true; try {
-      say('Building the launch on pump.fun…'); const r = await api('launch', '', { wallet: W.pk, name, symbol, c: LF.c, w: LF.w, buy, x });
+      say('Building the launch on Raydium LaunchLab…'); const r = await api('launch', '', { wallet: W.pk, name, symbol, c: LF.c, w: LF.w, buy, x });
       if (r.sim && r.sim.err) throw new Error('The launch would fail: ' + r.sim.err);
       say(`Mint ${short(r.mint)}${r.sim && r.sim.costSol != null ? ` · costs about ${num(r.sim.costSol, 4)} SOL with your first buy` : ''}. Check your wallet…`);
       const sigs = await signSend(r.txs, s => say(s));
@@ -298,7 +298,7 @@
     $('#gWho').textContent = short(W.pk) + ' · ' + W.name; $('#gUnc').textContent = '…';
     try { G = await api('garage', '&w=' + W.pk); } catch (e) { $('#gUnc').textContent = '—'; $('#gBots').innerHTML = `<p class="note">${esc(e.message)}</p>`; return; }
     $('#gUnc').textContent = num(G.unclaimed, 4) + ' SOL'; $('#gVault').innerHTML = `Fee vault <a class="r" href="${solscan(G.vault)}" target="_blank" rel="noopener">${short(G.vault)}</a>`; $('#gClaim').disabled = !(G.unclaimed > 0);
-    $('#gBots').innerHTML = G.bots.length ? G.bots.map(b => `<div class="gbot">${BOT.side({ c: b.c, w: b.w }, { view: '40 120 940 760' })}<div><b>${esc(b.name)}</b><span>$${esc(b.symbol)} · ${b.slots.length}/6 parts · ${S.CLASSES[b.k].name.replace('WEIGHT', '')}</span>${b.graduated ? `<span>Graduated: collect the PumpSwap creator fee on <a class="r" href="https://pump.fun" target="_blank" rel="noopener">pump.fun ↗</a></span>` : ''}</div></div>`).join('') : `<p class="note">No bots launched from this wallet yet. <a class="r" href="#launch">Launch one</a>.</p>`;
+    $('#gBots').innerHTML = G.bots.length ? G.bots.map(b => `<div class="gbot">${BOT.side({ c: b.c, w: b.w }, { view: '40 120 940 760' })}<div><b>${esc(b.name)}</b><span>$${esc(b.symbol)} · ${b.slots.length}/6 parts · ${S.CLASSES[b.k].name.replace('WEIGHT', '')}</span>${b.graduated ? `<span>Graduated: collect the pool’s creator fee on <a class="r" href="https://raydium.io/portfolio/" target="_blank" rel="noopener">Raydium ↗</a></span>` : ''}</div></div>`).join('') : `<p class="note">No bots launched from this wallet yet. <a class="r" href="#launch">Launch one</a>.</p>`;
     const opts = G.bots.map(b => `<option value="${b.mint}">${esc(b.name)} · $${esc(b.symbol)}</option>`).join('') || '<option value="">No bots yet</option>';
     $('#ptBot').innerHTML = opts; $('#fmBot').innerHTML = opts; $('#ptSlot').innerHTML = S.PARTS.map(p => `<option value="${p.n}">0${p.n} ${p.name} · ${esc(p.what)}</option>`).join('');
     $('#gForms').classList.toggle('hide', !G.bots.length);
@@ -361,14 +361,17 @@
 
   // ---------------------------------------------------------------- 11 fees
   function fees() {
-    const c = D.cfg || {}, cf = 0.30, prf = 0.95, tot = 1.25;
-    $('#flowTotal').textContent = tot + '% fee'; $('#flowC').textContent = '0.30% · builds the bot'; $('#flowP').textContent = '$BATTLZ trades · buy winners'; $('#flowR').textContent = prf + '% protocol';
-    $('#howCreatorFee').textContent = 'Creator fee on the curve: 0.30%'; $('#feesRev').textContent = 'pump.fun fees';
-    const rows = [['Creator fee, on the curve', '0.30%', 'To pump.fun’s creator vault for the bot’s creator, in SOL'], ['pump.fun protocol fee', prf + '%', 'Kept by pump.fun'], ['The pot', '$BATTLZ fees', 'The $BATTLZ coin’s own creator fees, claimed by the admin to buy round winners'], ['Graduation', 'about 85 SOL', 'When the bonding curve completes, the coin moves to PumpSwap'],
-      ['After graduation', 'PumpSwap fees', 'PumpSwap keeps paying the creator a share of every trade'], ['Supply', '1,000,000,000', '793.1M sold on the curve, 6 decimals']];
+    const c = D.cfg || {}, set = c.setup || { feeRate: 5000, creatorFeeRate: 5000, platformScale: 100000, burnScale: 900000 };
+    const pf = c.padLive ? c.platformFee : set.feeRate / 1e4, cf = c.padLive ? c.creatorFee : set.creatorFeeRate / 1e4, prf = c.protocolFee != null ? c.protocolFee : 0.25, tot = Math.round((pf + cf + prf) * 1000) / 1000;
+    $('#flowTotal').textContent = tot + '% fee'; $('#flowC').textContent = cf + '% · builds the bot'; $('#flowP').textContent = pf + '% · buys round winners'; $('#flowR').textContent = prf + '% protocol';
+    $('#howCreatorFee').textContent = 'Creator fee on the curve: ' + cf + '%'; $('#feesRev').textContent = c.padLive ? 'Read from the chain' : 'The BATTLZ pad settings';
+    const lp = c.lp || { platform: set.platformScale / 1e4, burn: set.burnScale / 1e4 };
+    const rows = [['Creator fee, on the curve', cf + '%', 'To the creator’s fee vault, in SOL'], ['BATTLZ pot, on the curve', pf + '%', 'To the pad’s fee vault, then round winners'], ['Raydium protocol fee', prf + '%', 'LaunchLab global config'], ['Graduation', '85 SOL', 'Raised on the curve, then a Raydium CPMM pool'],
+      ['LP at graduation', lp.burn + '% burned', lp.platform + '% locked as a fee key for the pad'], ['After graduation', c.cpmm ? c.cpmm.tradeFee + '% pool fee' + (c.cpmm.creatorFee ? ' + ' + c.cpmm.creatorFee + '%' : '') : 'CPMM pool fee', c.cpmm && c.cpmm.creatorFee ? 'The Raydium pool pays ' + c.cpmm.creatorFee + '% of every trade to the creator' : 'The creator keeps earning from the pool'], ['Supply', '1,000,000,000', '793.1M sold on the curve, 6 decimals']];
+    if (c.migrateFee != null) rows.push(['Migration fee', num(c.migrateFee, 3) + ' SOL', 'Charged by Raydium at graduation']);
     $('#feeTable').innerHTML = rows.map(([a, b, d]) => `<div class="frow"><span>${esc(a)}<small>${esc(d)}</small></span><b>${esc(b)}</b></div>`).join('');
-    const calc = () => { const v = +$('#calcVol').value; $('#calcV').textContent = num(v, 0) + ' SOL'; $('#calcC').textContent = num(v * cf / 100, 3) + ' SOL'; $('#calcP').textContent = 'from $BATTLZ'; }; $('#calcVol').oninput = calc; calc();
-    const A2 = [['pump.fun program', '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P'], ['PumpSwap program', 'pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA'], ...(c.tag ? [['BATTLZ register tag', c.tag]] : [])];
+    const calc = () => { const v = +$('#calcVol').value; $('#calcV').textContent = num(v, 0) + ' SOL'; $('#calcC').textContent = num(v * cf / 100, 3) + ' SOL'; $('#calcP').textContent = num(v * pf / 100, 3) + ' SOL'; }; $('#calcVol').oninput = calc; calc();
+    const A2 = [['LaunchLab program', c.program || 'LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj'], ['LaunchLab SOL config', c.config || '6s1xP3hpbAfFoNtUNF8mfHsjr2Bd97JxFJRWLbL6aHuX'], ...(c.pad ? [['BATTLZ pad', c.pad]] : []), ...(c.tag ? [['BATTLZ register tag', c.tag]] : []), ...(c.cpConfig ? [['CPMM config at graduation', c.cpConfig]] : [])];
     $('#addrList').innerHTML = A2.map(([k, v]) => `<div class="arow"><span class="lbl">${esc(k)}</span><code>${esc(v)}</code><a href="${solscan(v)}" target="_blank" rel="noopener">SOLSCAN ↗</a></div>`).join('');
   }
   (function flowDots() { const g = $('#flowDots'), paths = ['#fp1', '#fp2', '#fp3'].map(s => $(s)); if (RM) return; const dots = [];
@@ -377,7 +380,7 @@
 
   // ---------------------------------------------------------------- token, end art
   function token() { const c = D.cfg || {}; if (!c.ca) return; $('#token').classList.remove('hide'); $('#caText').textContent = c.ca;
-    $('#tokLinks').innerHTML = `<a class="btn red" href="https://pump.fun/coin/${c.ca}" target="_blank" rel="noopener">Buy on pump.fun</a><a class="btn ghost" href="https://dexscreener.com/solana/${c.ca}" target="_blank" rel="noopener">Chart</a>${c.x ? `<a class="btn ghost" href="https://x.com/${esc(c.x)}" target="_blank" rel="noopener">X</a>` : ''}`;
+    $('#tokLinks').innerHTML = `<a class="btn red" href="https://raydium.io/launchpad/token/?mint=${c.ca}" target="_blank" rel="noopener">Buy on Raydium</a><a class="btn ghost" href="https://dexscreener.com/solana/${c.ca}" target="_blank" rel="noopener">Chart</a>${c.x ? `<a class="btn ghost" href="https://x.com/${esc(c.x)}" target="_blank" rel="noopener">X</a>` : ''}`;
     $('#caCopy').onclick = async () => { try { await navigator.clipboard.writeText(c.ca); toast('Address copied'); } catch (e) { toast(c.ca); } }; watch($('#token')); }
   $('#endArt').innerHTML = [[0, 0], [2, 3], [1, 2], [3, 4], [0, 5]].map(([c, w]) => BOT.side({ c, w })).join(''); $('#endArt').classList.add('anim');
 
